@@ -1,18 +1,19 @@
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
+from fastapi import Query
 from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..nucleo.paginacion import Paginacion
-from ..nucleo.tipos import Id
+from ..nucleo.tipos import UNA_LINEA, Id
 from .modelos import AuditLog
 
 
 @dataclass
 class Filtros:
-    tabla: str | None = None
+    tabla: Annotated[str | None, Query(max_length=100, pattern=UNA_LINEA)] = None
     registro: Id | None = None
     accion: Literal["INSERT", "UPDATE", "DELETE"] | None = None
     usuario: Id | None = None

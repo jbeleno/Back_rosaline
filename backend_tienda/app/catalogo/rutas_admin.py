@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, UploadFile, status
 from ..nucleo.base_datos import Sesion
 from ..nucleo.errores import ErrorDeNegocio
 from ..nucleo.paginacion import Listado, Pagina
-from ..nucleo.tipos import Id
+from ..nucleo.tipos import UNA_LINEA, Id
 from ..usuarios.identidad import Admin
 from . import consultas, imagenes, modelos, servicio
 from .esquemas import CambioDeExistencias, Categoria, DatosCategoria, DatosProducto, Producto, ProductoNuevo
@@ -44,7 +44,7 @@ def productos(
     _: Admin,
     db: Sesion,
     pagina: Pagina,
-    buscar: Annotated[str | None, Query(max_length=100)] = None,
+    buscar: Annotated[str | None, Query(max_length=100, pattern=UNA_LINEA)] = None,
     id_categoria: Id | None = None,
 ) -> dict[str, Any]:
     return consultas.listar(db, pagina, buscar, id_categoria)

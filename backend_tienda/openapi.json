@@ -1161,7 +1161,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 100
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$"
                 },
                 {
                   "type": "null"
@@ -1649,7 +1650,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 100
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$"
                 },
                 {
                   "type": "null"
@@ -2008,7 +2010,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 100
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$"
                 },
                 {
                   "type": "null"
@@ -2164,7 +2167,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 100
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$"
                 },
                 {
                   "type": "null"
@@ -2369,7 +2373,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$"
                 },
                 {
                   "type": "null"
@@ -2948,6 +2954,7 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "correo": {
@@ -2960,7 +2967,7 @@
             "type": "string",
             "maxLength": 20,
             "minLength": 7,
-            "pattern": "^\\+?[\\d\\s()-]+$",
+            "pattern": "^\\+?[\\d ()-]+$",
             "title": "Telefono"
           },
           "modalidad": {
@@ -2970,7 +2977,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -2982,7 +2991,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -2994,7 +3005,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 300
+                "maxLength": 300,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -3122,19 +3135,23 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "descripcion_corta": {
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Descripcion Corta"
           },
           "descripcion_larga": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 2000
+                "maxLength": 2000,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -3179,12 +3196,14 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "apellido": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Apellido"
           },
           "telefono": {
@@ -3193,7 +3212,7 @@
                 "type": "string",
                 "maxLength": 20,
                 "minLength": 7,
-                "pattern": "^\\+?[\\d\\s()-]+$"
+                "pattern": "^\\+?[\\d ()-]+$"
               },
               {
                 "type": "null"
@@ -3215,13 +3234,16 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 5,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Direccion"
           },
           "indicaciones": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -3253,12 +3275,14 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "descripcion": {
             "type": "string",
             "maxLength": 2000,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$",
             "title": "Descripcion"
           },
           "precio": {
@@ -3286,7 +3310,7 @@
               {
                 "type": "string",
                 "maxLength": 500,
-                "pattern": "^(https?://\\S+|/\\S+)?$"
+                "pattern": "^((https?:/)?/[^\\s\\x00-\\x1f\\x7f]+)?$"
               },
               {
                 "type": "null"
@@ -3334,17 +3358,18 @@
       },
       "Direccion": {
         "properties": {
+          "id_direccion": {
+            "type": "integer",
+            "title": "Id Direccion"
+          },
           "direccion": {
             "type": "string",
-            "maxLength": 255,
-            "minLength": 5,
             "title": "Direccion"
           },
           "indicaciones": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 255
+                "type": "string"
               },
               {
                 "type": "null"
@@ -3354,18 +3379,15 @@
           },
           "principal": {
             "type": "boolean",
-            "title": "Principal",
-            "default": false
-          },
-          "id_direccion": {
-            "type": "integer",
-            "title": "Id Direccion"
+            "title": "Principal"
           }
         },
         "type": "object",
         "required": [
+          "id_direccion",
           "direccion",
-          "id_direccion"
+          "indicaciones",
+          "principal"
         ],
         "title": "Direccion"
       },
@@ -3690,13 +3712,16 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 300
+                "maxLength": 300,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Nota"
+            "title": "Nota",
+            "description": "Se queda en el historial del pedido: la ve quien compró"
           }
         },
         "type": "object",
@@ -4262,12 +4287,14 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "descripcion": {
             "type": "string",
             "maxLength": 2000,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$",
             "title": "Descripcion"
           },
           "precio": {
@@ -4295,7 +4322,7 @@
               {
                 "type": "string",
                 "maxLength": 500,
-                "pattern": "^(https?://\\S+|/\\S+)?$"
+                "pattern": "^((https?:/)?/[^\\s\\x00-\\x1f\\x7f]+)?$"
               },
               {
                 "type": "null"
@@ -4331,12 +4358,14 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Nombre"
           },
           "apellido": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
             "title": "Apellido"
           },
           "telefono": {
@@ -4345,7 +4374,7 @@
                 "type": "string",
                 "maxLength": 20,
                 "minLength": 7,
-                "pattern": "^\\+?[\\d\\s()-]+$"
+                "pattern": "^\\+?[\\d ()-]+$"
               },
               {
                 "type": "null"

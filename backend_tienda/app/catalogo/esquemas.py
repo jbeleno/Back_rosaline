@@ -3,21 +3,21 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from ..nucleo.tipos import Dinero, Id, Opcional, Texto
+from ..nucleo.tipos import Dinero, Id, Opcional, linea, parrafo
 
 Precio = Annotated[Decimal, Field(gt=0, le=99_999_999, max_digits=12, decimal_places=2)]
-Descripcion = Annotated[str, StringConstraints(min_length=1, max_length=2000, strip_whitespace=True)]
+Texto = Annotated[str, linea(255)]
+Descripcion = Annotated[str, parrafo(2000)]
 Direccion = Annotated[
-    Annotated[str, StringConstraints(max_length=500, pattern=r"^(https?://\S+|/\S+)?$")] | None, Opcional
+    Annotated[str, StringConstraints(max_length=500, pattern=r"^((https?:/)?/[^\s\x00-\x1f\x7f]+)?$")] | None,
+    Opcional,
 ]
 
 
 class DatosCategoria(BaseModel):
-    nombre: Annotated[str, Texto]
-    descripcion_corta: Annotated[str, Texto]
-    descripcion_larga: Annotated[
-        Annotated[str, StringConstraints(max_length=2000, strip_whitespace=True)] | None, Opcional
-    ] = None
+    nombre: Texto
+    descripcion_corta: Texto
+    descripcion_larga: Annotated[Annotated[str, parrafo(2000, minimo=0)] | None, Opcional] = None
     activa: bool = True
 
 
@@ -35,7 +35,7 @@ class DatosProducto(BaseModel):
     """Las existencias no están aquí: se cambian sumando o restando, para no pisar una venta."""
 
     id_categoria: Id
-    nombre: Annotated[str, Texto]
+    nombre: Texto
     descripcion: Descripcion
     precio: Precio
     dias_antelacion: Annotated[int, Field(ge=0, le=30)] = 0

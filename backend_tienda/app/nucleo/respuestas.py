@@ -37,7 +37,7 @@ class ErrorInterno:
         try:
             await self.app(scope, receive, enviar)
         except Exception:
-            log.exception("Error no controlado en %s %s", scope["method"], scope["path"])
+            log.exception("Error no controlado en %s %r", scope["method"], scope["path"])
             if empezada:
                 raise
             respuesta = JSONResponse(

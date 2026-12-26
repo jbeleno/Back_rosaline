@@ -8,15 +8,18 @@ from email.message import EmailMessage
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import contrato, crear_superadmin, seed
 from app.catalogo import consultas as catalogo
+from app.catalogo.modelos import Producto
 from app.main import app
 from app.nucleo import correo
 from app.nucleo.ajustes import Ajustes, ajustes
+from app.nucleo.base_datos import engine
 
-from .datos import CLAVE, Persona
+from .datos import CLAVE, Persona, compra, comprar
 
 BIEN = {
     "database_url": "postgres://u:p@h/b",
@@ -34,6 +37,7 @@ BIEN = {
         {"secret_key": "cambia-esta-clave-por-una-de-al-menos-32-caracteres"},
         {"cors_origins": "*"},
         {"paypal_simulado": True},
+        {"paypal_client_id": "x", "paypal_api_url": "https://api-m.sandbox.paypal.com"},
         {"moneda": "pesos"},
         {"franjas": "08:00"},
         {"dias_cerrados": "sunday"},
@@ -70,6 +74,55 @@ def test_un_fallo_inesperado_llega_con_cors_y_sin_detalles(
 def test_un_valor_fuera_de_rango_es_un_422_no_un_500(cliente: TestClient, admin: Persona) -> None:
     assert admin.navegador.get("/admin/pedidos", params={"limite": -1}).status_code == 422
     assert cliente.get("/productos/99999999999999999999").status_code == 422
+
+
+NULO = "a\x00b"
+
+
+def test_los_caracteres_de_control_son_datos_que_no_valen(
+    cliente: TestClient, admin: Persona, laura: Persona, galleta: Producto
+) -> None:
+    for campo in ("nombre", "nota", "indicaciones", "direccion", "telefono"):
+        cuerpo = compra(cliente, (galleta, 1), **{campo: NULO})
+        assert cliente.post("/pedidos", json=cuerpo).status_code == 422, campo
+    registro = {"nombre": NULO, "apellido": "Ruiz", "correo": "ana@ejemplo.com"}
+    assert cliente.post("/registro", json=registro).status_code == 422
+    assert laura.navegador.put("/perfil", json={"nombre": "Ana", "apellido": "a\nb"}).status_code == 422
+    for ruta in ("/admin/pedidos", "/admin/clientes", "/admin/usuarios"):
+        assert admin.navegador.get(ruta, params={"buscar": NULO}).status_code == 422, ruta
+    assert admin.navegador.get("/admin/auditoria", params={"tabla": NULO}).status_code == 422
+    for metodo, ruta in (("GET", ""), ("POST", "/cancelar"), ("POST", "/paypal")):
+        assert cliente.request(metodo, f"/pedidos/%00{ruta}").status_code == 404
+
+
+def test_una_nota_puede_tener_varias_lineas(cliente: TestClient, galleta: Producto) -> None:
+    pedido = comprar(cliente, (galleta, 1), nota="Sin nueces.\nGracias")
+    assert pedido["contacto"]["nota"] == "Sin nueces.\nGracias"
+
+
+def test_un_fallo_de_la_base_no_deja_datos_personales_en_el_registro(
+    cliente: TestClient, laura: Persona, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    dato = laura.correo
+
+    def romper(db: Session, *_: object) -> None:
+        db.execute(text("SELECT :correo FROM no_existe"), {"correo": dato})
+
+    monkeypatch.setattr(catalogo, "en_venta", romper)
+    assert cliente.get("/productos").status_code == 500
+    assert "no_existe" in caplog.text
+    assert dato not in caplog.text
+
+
+def test_la_conexion_se_suelta_antes_de_mandar_correos(
+    cliente: TestClient, galleta: Producto, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cuerpo = compra(cliente, (galleta, 1))
+    db.close()
+    ocupadas = []
+    monkeypatch.setattr(correo, "enviar", lambda *_: ocupadas.append(engine.pool.checkedout()))  # type: ignore[attr-defined]
+    assert cliente.post("/pedidos", json=cuerpo).status_code == 201
+    assert ocupadas == [0]
 
 
 @pytest.fixture

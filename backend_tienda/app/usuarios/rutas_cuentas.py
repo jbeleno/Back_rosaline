@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, status
 
 from ..nucleo.base_datos import Sesion
 from ..nucleo.paginacion import Listado, Pagina
-from ..nucleo.tipos import Id
+from ..nucleo.tipos import UNA_LINEA, Id
 from . import consultas, cuentas, modelos
 from .esquemas import CambiarRol, Usuario
 from .identidad import Admin
@@ -21,7 +21,7 @@ def listar(
     db: Sesion,
     pagina: Pagina,
     rol: Rol | None = None,
-    buscar: Annotated[str | None, Query(max_length=100)] = None,
+    buscar: Annotated[str | None, Query(max_length=100, pattern=UNA_LINEA)] = None,
 ) -> dict[str, Any]:
     return consultas.listar(db, pagina, rol, buscar)
 

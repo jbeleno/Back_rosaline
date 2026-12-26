@@ -1,22 +1,25 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict
 
-from ..nucleo.tipos import Correo, Indicaciones, Nombre, Telefono
+from ..nucleo.tipos import Correo, Indicaciones, Nombre, Telefono, linea
 from ..usuarios.modelos import Rol
 
 
 class DatosDireccion(BaseModel):
-    direccion: Annotated[str, StringConstraints(min_length=5, max_length=255, strip_whitespace=True)]
+    direccion: Annotated[str, linea(255, minimo=5)]
     indicaciones: Indicaciones = None
     principal: bool = False
 
 
-class Direccion(DatosDireccion):
+class Direccion(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id_direccion: int
+    direccion: str
+    indicaciones: str | None
+    principal: bool
 
 
 class DatosCliente(BaseModel):

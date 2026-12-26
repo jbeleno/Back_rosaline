@@ -2,14 +2,14 @@ from datetime import date, datetime, time
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..carritos.esquemas import Linea
-from ..nucleo.tipos import Correo, Dinero, Indicaciones, Opcional, Telefono, Texto
+from ..nucleo.tipos import Correo, Dinero, Indicaciones, Opcional, Telefono, linea, parrafo
 from ..pagos.modelos import MetodoPago
 from .modelos import EstadoPedido, Modalidad
 
-Nota = Annotated[Annotated[str, StringConstraints(max_length=300, strip_whitespace=True)] | None, Opcional]
+Nota = Annotated[Annotated[str, parrafo(300, minimo=0)] | None, Opcional]
 
 
 class Compra(BaseModel):
@@ -17,13 +17,11 @@ class Compra(BaseModel):
         description="La genera el navegador una vez por compra: repetirla no crea otro pedido"
     )
     lineas: Annotated[list[Linea], Field(min_length=1, max_length=50)]
-    nombre: Annotated[str, Texto]
+    nombre: Annotated[str, linea(255)]
     correo: Correo
     telefono: Telefono
     modalidad: Modalidad
-    direccion: Annotated[
-        Annotated[str, StringConstraints(max_length=255, strip_whitespace=True)] | None, Opcional
-    ] = None
+    direccion: Annotated[Annotated[str, linea(255, minimo=0)] | None, Opcional] = None
     indicaciones: Indicaciones = None
     nota: Nota = None
     entrega_fecha: date
@@ -113,7 +111,7 @@ class OrdenDePago(BaseModel):
 
 class NuevoEstado(BaseModel):
     estado: EstadoPedido
-    nota: Nota = None
+    nota: Nota = Field(None, description="Se queda en el historial del pedido: la ve quien compró")
 
 
 class PorHornear(BaseModel):

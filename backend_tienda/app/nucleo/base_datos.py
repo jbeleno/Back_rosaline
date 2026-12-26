@@ -29,6 +29,8 @@ engine = create_engine(
     max_overflow=ajustes().db_max_overflow,
     pool_timeout=ajustes().db_pool_timeout,
     pool_recycle=ajustes().db_pool_recycle,
+    # Si falla una consulta, los datos de quien compra no van al registro
+    hide_parameters=True,
 )
 SessionLocal = sessionmaker(bind=engine)
 
@@ -41,4 +43,5 @@ def get_db(peticion: Request) -> Iterator[Session]:
         yield db
 
 
-Sesion = Annotated[Session, Depends(get_db)]
+# `function`: la conexión se devuelve antes de responder, no después de enviar los correos
+Sesion = Annotated[Session, Depends(get_db, scope="function")]

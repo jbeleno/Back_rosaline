@@ -17,29 +17,21 @@ POR_DEVOLVER = (EstadoPago.cobrado, EstadoPago.en_revision)
 NO_EXISTE = "No encontramos ese pedido. Revisa el código."
 
 
-def por_codigo(db: Session, codigo: str) -> Pedido:
-    pedido = db.scalar(
-        select(Pedido)
-        .where(Pedido.codigo == codigo.upper())
-        .options(selectinload(Pedido.historial))
-        .execution_options(populate_existing=True)
-    )
+def _uno(db: Session, codigo: str, consulta: Select[Pedido]) -> Pedido:
+    encontrado = consulta.where(Pedido.codigo == codigo.upper()).execution_options(populate_existing=True)
+    pedido = db.scalar(encontrado) if codigo.isalnum() else None
     if pedido is None:
         raise NoEncontrado(NO_EXISTE)
     return pedido
+
+
+def por_codigo(db: Session, codigo: str) -> Pedido:
+    return _uno(db, codigo, select(Pedido).options(selectinload(Pedido.historial)))
 
 
 def bloquear(db: Session, codigo: str) -> Pedido:
     """El pedido, sin que nadie más lo pueda cambiar hasta el final de la transacción."""
-    pedido = db.scalar(
-        select(Pedido)
-        .where(Pedido.codigo == codigo.upper())
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if pedido is None:
-        raise NoEncontrado(NO_EXISTE)
-    return pedido
+    return _uno(db, codigo, select(Pedido).with_for_update())
 
 
 def es_suyo(db: Session, pedido: Pedido, quien: Identidad | None) -> bool:
@@ -67,7 +59,9 @@ def que_pide(atencion: Atencion) -> ColumnElement[bool]:
     match atencion:
         case Atencion.atrasados:
             abiertos = Pedido.estado.not_in((*CERRADOS, EstadoPedido.pendiente))
-            return and_(Pedido.entrega_fecha < hoy_en_la_tienda(), abiertos)
+            # Los que vienen de la versión 1 no tienen día: también hay que mirarlos
+            sin_salir = or_(Pedido.entrega_fecha < hoy_en_la_tienda(), Pedido.entrega_fecha.is_(None))
+            return and_(sin_salir, abiertos)
         case Atencion.por_revisar:
             en_revision = Pedido.pagos.any(Pago.estado == EstadoPago.en_revision)
             return and_(Pedido.estado == EstadoPedido.pendiente, en_revision)

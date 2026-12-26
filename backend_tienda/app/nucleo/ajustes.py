@@ -44,7 +44,7 @@ class Ajustes(BaseSettings):
     dias_para_encargar: int = Field(default=30, ge=1, le=90)
     pago_al_recibir: bool = True
     reserva_minutos: int = Field(default=30, ge=5)
-    # 0 lo apaga; `python -m app.pagos.liberador` hace una pasada suelta
+    # 0 lo apaga; `python -m app.pedidos.liberador` hace una pasada suelta
     revisar_reservas_segundos: int = Field(default=60, ge=0)
 
     smtp_host: str = "smtp.gmail.com"
@@ -76,6 +76,8 @@ class Ajustes(BaseSettings):
             raise ValueError("CORS_ORIGINS tiene que nombrar el dominio del frontend")
         if self.paypal_simulado:
             raise ValueError("PAYPAL_SIMULADO no se admite en producción")
+        if self.paypal_client_id and "sandbox" in self.paypal_api_url:
+            raise ValueError("PAYPAL_API_URL es la de pruebas: en producción es https://api-m.paypal.com")
         return self
 
     @model_validator(mode="after")

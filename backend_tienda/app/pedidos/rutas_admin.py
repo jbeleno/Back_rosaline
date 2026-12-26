@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..nucleo.base_datos import Sesion
 from ..nucleo.paginacion import Listado, Pagina
 from ..nucleo.reloj import hoy_en_la_tienda
+from ..nucleo.tipos import UNA_LINEA
 from ..usuarios.identidad import Admin
 from . import consultas, correos, estados, tablero
 from .esquemas import Contacto, NuevoEstado, Pedido, PedidoDeTienda, Tablero
@@ -29,7 +30,7 @@ def listar(
     entrega: date | None = None,
     atencion: Atencion | None = None,
     buscar: Annotated[
-        str | None, Query(max_length=100, description="Código, nombre, correo o teléfono")
+        str | None, Query(max_length=100, pattern=UNA_LINEA, description="Código, nombre, correo o teléfono")
     ] = None,
 ) -> dict[str, Any]:
     return consultas.listar(db, pagina, estado, buscar, entrega, atencion)

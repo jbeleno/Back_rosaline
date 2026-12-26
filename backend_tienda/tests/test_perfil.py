@@ -1,4 +1,6 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from .datos import Persona
 
@@ -46,6 +48,13 @@ def test_la_administracion_no_tiene_perfil_hasta_que_lo_rellena(admin: Persona) 
     assert admin.navegador.post("/perfil/direcciones", json={"direccion": "Calle 1"}).status_code == 400
     guardado = admin.navegador.put("/perfil", json={"nombre": " Rosa ", "apellido": "Lina"}).json()
     assert guardado["cliente"]["nombre"] == "Rosa"
+
+
+def test_una_direccion_antigua_se_lee_aunque_hoy_no_valiera(laura: Persona, db: Session) -> None:
+    antigua = "INSERT INTO direcciones (id_cliente, direccion, principal) SELECT id_cliente, :vieja, true"
+    db.execute(text(f"{antigua} FROM clientes"), {"vieja": "K 1\nC"})
+    db.commit()
+    assert direcciones(laura.navegador.get("/perfil")) == [("K 1\nC", True)]
 
 
 def test_telefono_no_valido(laura: Persona) -> None:
