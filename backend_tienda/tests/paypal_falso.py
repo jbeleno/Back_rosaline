@@ -17,6 +17,7 @@ class PayPalFalso:
     def __init__(self) -> None:
         self.ordenes: dict[str, dict[str, Any]] = {}
         self.peticiones: list[str] = []
+        self._creadas = 0
         self.capturas_hechas = 0
         self.rechazar = False
         self.motivo = "INSTRUMENT_DECLINED"
@@ -27,6 +28,7 @@ class PayPalFalso:
         self.tarda = 0.0
         self.cobra_tarde = False
         self.captura_sin_importe = False
+        self.motivo_de_repetida = "ORDER_ALREADY_CAPTURED"
         self.tokens = 0
         self.token_valido = ""
         self.claves: set[str] = set()
@@ -55,6 +57,7 @@ class PayPalFalso:
     ) -> tuple[int, dict[str, Any]]:
         self.peticiones.append(f"{metodo} {ruta}")
         if self.caido:
+            time.sleep(self.tarda)
             return 503, {"name": "SERVICE_UNAVAILABLE"}
         if ruta == "/v1/oauth2/token":
             self.tokens += 1
@@ -75,7 +78,8 @@ class PayPalFalso:
         return self._capturar(orden, clave) if partes[-1] == "capture" else (200, orden)
 
     def _crear(self, cuerpo: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        orden = {"id": f"ORDEN{len(self.ordenes) + 1}", "status": "CREATED", **cuerpo}
+        self._creadas += 1
+        orden = {"id": f"ORDEN{self._creadas}", "status": "CREATED", **cuerpo}
         self.ordenes[orden["id"]] = orden
         return 201, orden
 
@@ -84,6 +88,10 @@ class PayPalFalso:
         self.cobra_tarde = False
         self._capturar(orden, "")
 
+    def dejar_captura_en(self, estado: str) -> None:
+        for orden in self.ordenes.values():
+            orden["purchase_units"][0]["payments"]["captures"][0]["status"] = estado
+
     def _capturar(self, orden: dict[str, Any], clave: str) -> tuple[int, dict[str, Any]]:
         time.sleep(self.tarda)
         if self.cobra_tarde:
@@ -91,7 +99,7 @@ class PayPalFalso:
         with self._turno:
             unidad = orden["purchase_units"][0]
             if "payments" in unidad:
-                return 422, {"details": [{"issue": "ORDER_ALREADY_CAPTURED"}]}
+                return 422, {"details": [{"issue": self.motivo_de_repetida}]}
             if self.rechazar:
                 self._rechazadas.add(clave)
                 return 422, {"details": [{"issue": self.motivo}]}

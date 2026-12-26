@@ -96,6 +96,8 @@ def capturar(pago: Pago, total: Decimal, moneda: str) -> EstadoPago:
     clave = f"captura-{pago.orden}-{pago.actualizado.timestamp():.3f}"
     try:
         cobro = _pasarela().capturar(pago.orden or "", clave)
+        if cobro.situacion == Situacion.no_existe and not _pudo_cobrarse(pago):
+            raise CobroRechazado("PayPal ya no tiene la orden", orden_cerrada=True)
         if cobro.situacion in SIN_COBRAR:
             raise PasarelaNoDisponible("PayPal aceptó la captura y no dice en qué quedó")
     except CobroRechazado as error:
@@ -106,6 +108,11 @@ def capturar(pago: Pago, total: Decimal, moneda: str) -> EstadoPago:
         pago.sin_respuesta = ahora()
         raise ServicioNoDisponible(NO_RESPONDE) from error
     return _aplicar(pago, cobro, total, moneda)
+
+
+def _pudo_cobrarse(pago: Pago) -> bool:
+    """Se pidió cobrarla y no consta un no: que PayPal ya no la encuentre no lo es."""
+    return pago.captura is not None or pago.sin_respuesta is not None
 
 
 def _anotar_rechazo(pago: Pago, *, cerrada: bool) -> None:
@@ -133,8 +140,11 @@ def comprobar(pago: Pago, total: Decimal, moneda: str) -> EstadoPago:
         return _aplicar(pago, cobro, total, moneda)
     if pago.sin_respuesta and ahora() - pago.sin_respuesta < EN_VUELO:
         raise PasarelaNoDisponible("La captura puede seguir en curso")
-    if cobro.situacion == Situacion.no_existe and ahora() - pago.creado > RECIENTE:
-        return EstadoPago(pago.estado)
+    if cobro.situacion == Situacion.no_existe:
+        if _pudo_cobrarse(pago):
+            raise PasarelaNoDisponible("PayPal no encuentra una orden que se pidió cobrar")
+        if ahora() - pago.creado > RECIENTE:
+            return EstadoPago(pago.estado)
     return _descartar(pago)
 
 

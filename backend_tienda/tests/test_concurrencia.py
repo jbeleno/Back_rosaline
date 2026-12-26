@@ -9,13 +9,18 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.catalogo.modelos import Categoria, Producto
+from app.clientes.modelos import Cliente
 from app.nucleo.ajustes import ajustes
 from app.nucleo.base_datos import SessionLocal
 from app.nucleo.reloj import hoy_en_la_tienda
+from app.pagos.pasarela import PasarelaNoDisponible
+from app.pagos.paypal import PayPal
 from app.pedidos.liberador import liberar_vencidas
+from app.pedidos.modelos import Pedido
 
 from .datos import Persona, compra, producto, quedan
 from .paypal_falso import PayPalFalso
@@ -221,3 +226,47 @@ def test_los_intentos_en_paralelo_no_se_saltan_el_limite(cliente: TestClient, la
     cuerpo = {"correo": laura.correo, "contraseña": "mala"}
     codigos = a_la_vez(*[lambda: cliente.post("/login", json=cuerpo).status_code] * 12)
     assert codigos.count(401) == 5
+
+
+def test_estrenar_el_perfil_varias_veces_a_la_vez(laura: Persona, db: Session) -> None:
+    datos = {"nombre": "Laura", "apellido": "Prueba", "telefono": "300 123 4567"}
+    for _ in range(5):
+        db.execute(delete(Cliente))
+        db.commit()
+        assert a_la_vez(*[lambda: laura.navegador.put("/perfil", json=datos).status_code] * 6) == [200] * 6
+
+
+def test_cerrar_y_abrir_el_mismo_dia_a_la_vez(admin: Persona) -> None:
+    ruta = f"/admin/cierres/{hoy_en_la_tienda()}"
+    cerrar = lambda: admin.navegador.put(ruta, json={"motivo": "Inventario"}).status_code  # noqa: E731
+    abrir = lambda: admin.navegador.delete(ruta).status_code  # noqa: E731
+    for _ in range(15):
+        codigos = a_la_vez(*[cerrar, abrir] * 3)
+        assert set(codigos) == {200, 204}
+
+
+@pytest.mark.parametrize("accion", ["paypal", "paypal/captura", "cancelar"])
+def test_con_el_pedido_ocupado_no_se_espera_a_nadie(
+    cliente: TestClient, galleta: Producto, paypal: PayPalFalso, accion: str
+) -> None:
+    codigo = por_pagar(cliente, (galleta, 1))
+    with SessionLocal() as otra:
+        otra.execute(select(Pedido).where(Pedido.codigo == codigo).with_for_update())
+        ocupado = cliente.post(f"/pedidos/{codigo}/{accion}")
+    assert (ocupado.status_code, ocupado.json()["motivo"]) == (409, "en_curso")
+
+
+def test_si_paypal_no_contesta_no_se_hace_cola_para_comprobarlo(paypal: PayPalFalso) -> None:
+    cuenta = PayPal()
+    paypal.caido, paypal.tarda = True, 0.3
+
+    def consultar() -> str:
+        try:
+            return cuenta.consultar("ORDEN1").situacion
+        except PasarelaNoDisponible:
+            return "no disponible"
+
+    assert a_la_vez(*[consultar] * 5) == ["no disponible"] * 5
+    assert paypal.peticiones == ["POST /v1/oauth2/token"]
+    paypal.caido = False
+    assert consultar() == "no_existe"

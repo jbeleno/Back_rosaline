@@ -16,7 +16,7 @@ from .pasarela import Cobro, CobroRechazado, PasarelaNoDisponible, Situacion
 
 SEGUNDOS = 10
 RECHAZOS = {"INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED", "ORDER_NOT_APPROVED", "PAYER_CANNOT_PAY"}
-RETENIDOS = {"PENDING"}
+SIN_COBRO = {"DECLINED", "FAILED", "REFUNDED"}
 SIN_AUTORIZAR = 401
 NO_EXISTE = 404
 NO_PROCEDE = 422
@@ -51,6 +51,7 @@ class PayPal:
     def __init__(self) -> None:
         self._token = ""
         self._caduca = 0.0
+        self._fallo = 0.0
         self._turno = threading.Lock()
 
     def crear_orden(self, referencia: str, monto: Decimal, moneda: str, clave: str) -> str:
@@ -79,11 +80,11 @@ class PayPal:
             raise PasarelaNoDisponible(str(error)) from error
 
     def _confirmar_negativa(self, orden: str, error: ErrorDePayPal) -> Cobro:
-        """Un no por un motivo cualquiera: si la orden no está cobrada, no lo estará, y hace falta otra."""
+        """Un no por un motivo cualquiera: si la orden sigue sin cobrar, no se cobrará, y hace falta otra."""
         cobro = self.consultar(orden)
-        if cobro.situacion in (Situacion.cobrado, Situacion.retenido):
-            return cobro
-        raise CobroRechazado(str(error), orden_cerrada=True) from error
+        if cobro.situacion == Situacion.sin_cobrar:
+            raise CobroRechazado(str(error), orden_cerrada=True) from error
+        return cobro
 
     def consultar(self, orden: str) -> Cobro:
         try:
@@ -106,8 +107,12 @@ class PayPal:
         return _pedir(ruta, cabeceras | {"Authorization": f"Bearer {self._vigente()}"}, datos)
 
     def _vigente(self) -> str:
+        llegada = time.monotonic()
         with self._turno:
             if time.monotonic() >= self._caduca:
+                # Si falló mientras se hacía cola, no hace falta que cada uno espere lo mismo
+                if self._fallo > llegada:
+                    raise PasarelaNoDisponible("PayPal no ha dejado identificarse")
                 self._renovar()
             return self._token
 
@@ -129,7 +134,8 @@ class PayPal:
             )
             self._token = str(datos["access_token"])
             self._caduca = time.monotonic() + int(datos.get("expires_in", 0)) - 60
-        except (ErrorDePayPal, KeyError) as error:
+        except (PasarelaNoDisponible, ErrorDePayPal, KeyError) as error:
+            self._fallo = time.monotonic()
             raise PasarelaNoDisponible(str(error)) from error
 
 
@@ -148,14 +154,16 @@ def _cobro_de(orden: Any) -> Cobro:
         for captura in unidad.get("payments", {}).get("captures", [])
     ]
     for captura in capturas:
-        cobrada, retenida = captura.get("status") == "COMPLETED", captura.get("status") in RETENIDOS
-        if cobrada or retenida:
-            return Cobro(
-                Situacion.cobrado if cobrada else Situacion.retenido,
-                str(captura["id"]),
-                Decimal(captura["amount"]["value"]),
-                str(captura["amount"]["currency_code"]),
-            )
+        if captura["status"] in SIN_COBRO:
+            continue
+        # Lo que no es un cobro limpio, como una devolución parcial, lo mira la tienda
+        cobrada = captura["status"] == "COMPLETED"
+        return Cobro(
+            Situacion.cobrado if cobrada else Situacion.retenido,
+            str(captura["id"]),
+            Decimal(captura["amount"]["value"]),
+            str(captura["amount"]["currency_code"]),
+        )
     if capturas:
-        raise CobroRechazado(f"PayPal dejó la captura en {capturas[-1].get('status')}", orden_cerrada=True)
+        raise CobroRechazado(f"PayPal dejó la captura en {capturas[-1]['status']}", orden_cerrada=True)
     return Cobro(Situacion.sin_cobrar)

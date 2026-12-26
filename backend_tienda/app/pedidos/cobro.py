@@ -16,7 +16,7 @@ from .modelos import EstadoPedido, Pedido
 NO_SE_SABE = "PayPal todavía no nos ha dicho si cobró este pedido. Inténtalo dentro de unos minutos."
 CANCELADO = "Este pedido está cancelado porque no llegó a pagarse. No se te ha cobrado nada."
 CANCELADO_Y_COBRADO = "Este pedido está cancelado. Si PayPal llegó a cobrarte, te lo devolvemos."
-NO_COBRADO = "PayPal no ha cobrado este pedido. Acéptalo sin pagar o cancélalo; si no, se cancelará solo."
+NO_COBRADO = "PayPal no tiene cobrado este pedido. Acéptalo sin pagar o cancélalo; si no, se cancelará solo."
 
 
 def _orden_abierta(pedido: Pedido) -> Pago | None:

@@ -24,7 +24,8 @@ def cerrar(db: Session, fecha: date, motivo: str | None) -> Cierre:
         .on_conflict_do_update(index_elements=[Cierre.fecha], set_={"motivo": motivo})
     )
     db.commit()
-    return db.get_one(Cierre, fecha)
+    # Sin releerlo: puede que alguien ya lo haya vuelto a abrir
+    return Cierre(fecha=fecha, motivo=motivo)
 
 
 def abrir(db: Session, fecha: date) -> None:

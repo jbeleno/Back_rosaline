@@ -44,7 +44,7 @@ def test_no_se_da_por_pagado_lo_que_paypal_dice_que_no_cobro(
     if olvidada:
         paypal.ordenes.clear()
     respuesta = pasar(admin, en_duda, "confirmado")
-    assert (respuesta.status_code, "no ha cobrado" in respuesta.json()["detail"]) == (409, True)
+    assert (respuesta.status_code, "no tiene cobrado" in respuesta.json()["detail"]) == (409, True)
     pedido = cliente.get(f"/pedidos/{en_duda}").json()
     assert (pedido["estado"], pedido["reserva_expira"] is not None) == ("pendiente", True)
     assert avisos(admin) == (0, 0)
@@ -154,3 +154,68 @@ def test_un_importe_que_paypal_no_admite_no_rompe_la_pagina(
     monkeypatch.setattr(ajustes(), "moneda", "JPY")
     codigo = comprar(cliente, (galleta, 1), metodo_pago="paypal")["codigo"]
     assert cliente.post(f"/pedidos/{codigo}/paypal").status_code == 503
+
+
+@pytest.fixture
+def cobrado_y_perdido(cliente: TestClient, galleta: Producto, paypal: PayPalFalso) -> str:
+    """PayPal cobró, la respuesta no llegó, y ahora no encuentra la orden: otra cuenta, por ejemplo."""
+    codigo = por_pagar(cliente, (galleta, 2))
+    paypal.cortar_tras_cobrar = True
+    assert capturar(cliente, codigo).status_code == 503
+    paypal.ordenes.clear()
+    return codigo
+
+
+def test_que_paypal_no_la_encuentre_no_es_que_no_cobrara(
+    admin: Persona, cliente: TestClient, cobrado_y_perdido: str, db: Session
+) -> None:
+    vencer(db, cobrado_y_perdido)
+    liberar_vencidas(db)
+    assert cliente.get(f"/pedidos/{cobrado_y_perdido}").json()["estado"] == "pendiente"
+    # Reintentarlo tampoco: no se puede decir que no se ha cobrado
+    assert capturar(cliente, cobrado_y_perdido).status_code == 503
+
+    vencer(db, cobrado_y_perdido, hace=timedelta(hours=7))
+    db.execute(update(Pago).values(sin_respuesta=ahora() - timedelta(hours=7)))
+    db.commit()
+    liberar_vencidas(db)
+    assert avisos(admin) == (1, 0)
+    assert pasar(admin, cobrado_y_perdido, "cancelado").json()["por_devolver"] is True
+
+
+def test_una_orden_que_caduco_sin_cobrarse_pide_otra(
+    cliente: TestClient, galleta: Producto, paypal: PayPalFalso
+) -> None:
+    codigo = por_pagar(cliente, (galleta, 1))
+    paypal.ordenes.clear()
+    rechazo = capturar(cliente, codigo)
+    assert (rechazo.status_code, rechazo.json()["motivo"]) == (402, "otra_orden")
+    assert cliente.post(f"/pedidos/{codigo}/paypal").status_code == 200
+    assert capturar(cliente, codigo).json()["pagado"] is True
+
+
+def test_un_no_de_paypal_a_algo_que_ya_cobro_es_que_si(
+    cliente: TestClient, galleta: Producto, paypal: PayPalFalso
+) -> None:
+    codigo = por_pagar(cliente, (galleta, 1))
+    paypal.cortar_tras_cobrar = True
+    capturar(cliente, codigo)
+    paypal.motivo_de_repetida = "UN_MOTIVO_NUEVO"
+    assert capturar(cliente, codigo).json()["pagado"] is True
+
+
+@pytest.mark.parametrize(("estado", "con_dinero"), [("PARTIALLY_REFUNDED", True), ("REFUNDED", False)])
+def test_lo_que_la_tienda_devolvio_en_paypal(
+    admin: Persona,
+    cliente: TestClient,
+    galleta: Producto,
+    paypal: PayPalFalso,
+    estado: str,
+    con_dinero: bool,
+) -> None:
+    paypal.cobrar_de_menos = True
+    codigo = por_pagar(cliente, (galleta, 1))
+    capturar(cliente, codigo)
+    paypal.dejar_captura_en(estado)
+    assert pasar(admin, codigo, "confirmado").status_code == (200 if con_dinero else 409)
+    assert pasar(admin, codigo, "cancelado").json()["por_devolver"] is con_dinero
