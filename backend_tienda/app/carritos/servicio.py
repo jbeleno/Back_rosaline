@@ -1,11 +1,13 @@
 from collections.abc import Sequence
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..catalogo.modelos import Producto
 from .esquemas import Linea
 from .modelos import LineaCarrito
+
+CERROJO = 1
 
 
 def leer(db: Session, id_usuario: int) -> Sequence[LineaCarrito]:
@@ -21,6 +23,8 @@ def vaciar(db: Session, id_usuario: int) -> None:
 def reemplazar(db: Session, id_usuario: int, lineas: list[Linea]) -> Sequence[LineaCarrito]:
     """Deja el carrito como lo tiene el navegador; un producto que ya no existe se queda fuera."""
     cantidades = {linea.id_producto: linea.cantidad for linea in lineas}
+    # Dos pestañas guardando a la vez: de una en una
+    db.execute(select(func.pg_advisory_xact_lock(CERROJO, id_usuario)))
     existen = db.scalars(select(Producto.id_producto).where(Producto.id_producto.in_(cantidades))).all()
     vaciar(db, id_usuario)
     db.add_all(

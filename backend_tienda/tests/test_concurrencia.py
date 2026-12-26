@@ -42,6 +42,14 @@ def test_la_ultima_unidad_solo_se_vende_una_vez(
     assert quedan(db, ultima) == 0
 
 
+def test_dos_pestañas_guardando_el_carrito_a_la_vez(laura: Persona, galleta: Producto) -> None:
+    lineas = [{"id_producto": galleta.id_producto, "cantidad": 2}]
+    for _ in range(5):
+        laura.navegador.put("/carrito", json=[])
+        guardar = lambda: laura.navegador.put("/carrito", json=lineas).status_code  # noqa: E731
+        assert a_la_vez(*[guardar] * 4) == [200] * 4
+
+
 def test_dos_carritos_con_los_mismos_productos_en_otro_orden_no_se_bloquean(
     cliente: TestClient, db: Session, categoria: Categoria
 ) -> None:
