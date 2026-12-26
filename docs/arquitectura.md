@@ -58,8 +58,8 @@ sequenceDiagram
 - **No cobrar dos veces.** El pedido queda bloqueado durante la captura, la petición a PayPal lleva clave de idempotencia y un índice único impide dos pagos cobrados en un pedido. Una captura lenta ocupa una conexión mientras PayPal responde; quien repite la petición recibe un 409 `en_curso` en vez de quedarse esperando con otra (`NOWAIT`), y hay un tope de intentos por red.
 - **Doble clic.** El navegador manda una `clave` por compra; repetirla devuelve el mismo pedido. Las compras con la misma clave o de la misma persona van de una en una.
 - **Orden de los bloqueos.** Clave, persona, productos por id y franja, siempre igual, para que dos compras no se esperen entre sí.
-- **Un «no» se confirma.** Si PayPal rechaza la captura por un motivo que no está en la lista conocida, o dice que la orden no existe, se consulta la orden antes de dar el pago por no cobrado.
-- **Lo dudoso se para.** Un pago retenido o que no cuadra deja el pedido `pendiente` y sin caducidad, señalado en el tablero para que lo mire la tienda. Al cancelar algo ya pagado, el tablero avisa de que hay dinero por devolver; se devuelve en PayPal a mano y se apunta en el pedido.
+- **Un «no» se confirma.** Si PayPal rechaza la captura por un motivo que no está en la lista conocida, o dice que la orden no existe, se consulta la orden antes de dar el pago por no cobrado. Que PayPal ya no la encuentre solo vale como «no» si nunca se pidió cobrarla.
+- **Lo dudoso se para.** Un pago retenido, devuelto en parte o que no cuadra deja el pedido `pendiente` y sin caducidad, señalado en el tablero para que lo mire la tienda. Al cancelar algo ya pagado, el tablero avisa de que hay dinero por devolver; se devuelve en PayPal a mano y se apunta en el pedido.
 
 Vitrina y encargo se distinguen por `dias_antelacion`: con 0, vender descuenta existencias; con más, lo que limita es la antelación y el cupo de cada franja.
 
