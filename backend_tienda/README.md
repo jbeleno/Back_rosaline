@@ -1,7 +1,5 @@
 # Rosaline: backend de e-commerce con FastAPI
 
-[![CI](https://github.com/jbeleno/Back_rosaline/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/Back_rosaline/actions/workflows/ci.yml)
-
 API de la tienda de la pastelería Rosaline: catálogo, pedidos por encargo con día y franja, pago con PayPal o al recibir, y administración con el tablero del día. El frontend es [front_rosaline](https://github.com/jbeleno/front_rosaline). Proyecto académico (Universidad Surcolombiana).
 
 El despliegue en `rosalinebakery.me` ya no existe: para verlo hay que levantarlo en local.
@@ -103,6 +101,14 @@ Detrás de un proxy hay que pasar la IP real en `X-Forwarded-For` y sin conserva
 El cliente de PayPal está probado contra un servidor local que habla su protocolo, no contra el sandbox.
 
 ## Desarrollo
+
+Antes de publicar, desde la raíz del repositorio:
+
+```bash
+./comprobar.sh
+```
+
+Pasa estilo, tipos, capas y pruebas con cobertura contra un PostgreSQL 18 propio, y construye la imagen. Necesita uv y Docker, y no toca tus bases. Por separado, desde `backend_tienda`:
 
 ```bash
 uv run pytest          # con --cov, la cobertura
