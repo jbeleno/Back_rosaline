@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: rosaline
+          POSTGRES_PASSWORD: rosaline
+          POSTGRES_DB: rosaline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rosaline" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend_tienda
+    env:
+      DATABASE_URL: sqlite:///:memory:
+      SECRET_KEY: clave-solo-para-pruebas-en-ci-0123456789
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: backend_tienda
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest
+        env:
+          TEST_POSTGRES_URL: postgresql://rosaline:rosaline@localhost:5432/rosaline_test
+      - run: docker build -t rosaline-backend .
