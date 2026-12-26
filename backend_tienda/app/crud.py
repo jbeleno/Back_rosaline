@@ -18,8 +18,8 @@ from typing import Optional
 from . import models, schemas
 from datetime import datetime, timedelta
 from .auth import hash_password
+from .intentos import comprobar_pin, generar_pin, limpiar_login
 from .clock import utcnow
-import secrets
 
 
 def get_usuario(db: Session, usuario_id: int):
@@ -95,7 +95,7 @@ def crear_usuario(db: Session, usuario: schemas.UsuarioCreate, rol: str = "clien
         models.Usuario: Created user.
     """
     # Generar PIN de confirmación de 6 dígitos
-    pin_confirmacion = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+    pin_confirmacion = generar_pin()
     
     db_usuario = models.Usuario(
         correo=usuario.correo,
@@ -1165,7 +1165,7 @@ def confirmar_cuenta(db: Session, correo: str, pin: str) -> models.Usuario:
     if usuario.email_verificado == "S":
         raise HTTPException(status_code=400, detail="La cuenta ya está confirmada")
     
-    if not usuario.token_confirmacion or usuario.token_confirmacion != pin:
+    if not comprobar_pin(db, usuario, "confirmacion", pin):
         raise HTTPException(status_code=400, detail="PIN de confirmación inválido")
     
     # Validar expiración del PIN
@@ -1203,10 +1203,11 @@ def generar_pin_recuperacion(db: Session, correo: str) -> str:
         )
     
     # Generar PIN de 6 dígitos
-    pin = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+    pin = generar_pin()
     
     # Guardar PIN y expiración (15 minutos)
     usuario.token_reset = pin
+    usuario.intentos_reset = 0
     usuario.token_reset_expira = utcnow() + timedelta(minutes=15)
     db.commit()
     
@@ -1229,16 +1230,10 @@ def validar_pin_recuperacion(db: Session, correo: str, pin: str) -> bool:
     if not usuario:
         return False
     
-    if not usuario.token_reset or not usuario.token_reset_expira:
+    if not usuario.token_reset_expira or utcnow() > usuario.token_reset_expira:
         return False
-    
-    if usuario.token_reset != pin:
-        return False
-    
-    if utcnow() > usuario.token_reset_expira:
-        return False
-    
-    return True
+
+    return comprobar_pin(db, usuario, "reset", pin)
 
 
 def cambiar_contraseña_con_pin(db: Session, correo: str, pin: str, nueva_contraseña: str) -> models.Usuario:
@@ -1267,6 +1262,7 @@ def cambiar_contraseña_con_pin(db: Session, correo: str, pin: str, nueva_contra
     usuario.contraseña = hash_password(nueva_contraseña)
     usuario.token_reset = None  # Invalidar PIN después de usar
     usuario.token_reset_expira = None
+    limpiar_login(db, usuario)
     db.commit()
     db.refresh(usuario)
     return usuario
@@ -1329,8 +1325,9 @@ def regenerar_token_confirmacion(db: Session, correo: str) -> str:
         raise HTTPException(status_code=400, detail="La cuenta ya está confirmada")
     
     # Generar nuevo PIN de 6 dígitos con expiración de 15 minutos
-    nuevo_pin = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+    nuevo_pin = generar_pin()
     usuario.token_confirmacion = nuevo_pin
+    usuario.intentos_confirmacion = 0
     usuario.token_confirmacion_expira = utcnow() + timedelta(minutes=15)
     db.commit()
     

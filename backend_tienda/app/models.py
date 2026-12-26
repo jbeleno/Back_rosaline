@@ -25,6 +25,12 @@ class Usuario(Base):
     token_confirmacion_expira = Column(TIMESTAMP, nullable=True)  # Expiración del PIN (15 minutos)
     token_reset = Column(String(6), nullable=True)  # PIN de 6 dígitos para reset de contraseña
     token_reset_expira = Column(TIMESTAMP, nullable=True)  # Expiración del PIN (15 minutos)
+    login_intentos = Column(Integer, nullable=False, default=0, server_default="0")
+    login_bloqueado_hasta = Column(TIMESTAMP, nullable=True)
+    intentos_confirmacion = Column(Integer, nullable=False, default=0, server_default="0")
+    intentos_reset = Column(Integer, nullable=False, default=0, server_default="0")
+    pin_fallos = Column(Integer, nullable=False, default=0, server_default="0")
+    pin_bloqueado_hasta = Column(TIMESTAMP, nullable=True)
     
     __table_args__ = (
         CheckConstraint("rol IN ('cliente', 'admin', 'super_admin')", name="check_rol_valido"),

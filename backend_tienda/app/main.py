@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from typing import Optional
 from datetime import datetime
-from . import models, schemas, crud, paypal
+from . import models, schemas, crud, intentos, paypal
 from .database import engine, get_db
 from .auth import crear_token_de_acceso, get_current_user, verify_password, require_admin, require_cliente_or_admin, verify_resource_owner, verificar_token
 # importar audit registra además sus event listeners
@@ -1988,8 +1988,12 @@ def login(datos: dict = Body(..., examples=[{"correo": "usuario@ejemplo.com", "c
         raise HTTPException(status_code=422, detail="Se requieren correo y contraseña")
     
     usuario = crud.get_usuario_por_correo(db, correo=correo)
-    if not usuario or not verify_password(contraseña, usuario.contraseña):
+    if not usuario:
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
+    intentos.reservar_login(db, usuario)
+    if not verify_password(contraseña, usuario.contraseña):
+        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
+    intentos.limpiar_login(db, usuario)
     
     # Validar que la cuenta esté confirmada
     if usuario.email_verificado != "S":
