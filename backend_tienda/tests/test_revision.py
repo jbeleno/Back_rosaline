@@ -100,7 +100,7 @@ def test_con_paypal_caido_decide_la_tienda(admin: Persona, en_duda: str, paypal:
 def test_volver_a_preguntar_no_da_por_bueno_un_importe_que_no_cuadra(
     admin: Persona, cliente: TestClient, galleta: Producto, paypal: PayPalFalso
 ) -> None:
-    paypal.cobrar_de_menos = True
+    paypal.cobra_otra_cosa = {"value": "0.01"}
     codigo = por_pagar(cliente, (galleta, 1))
     capturar(cliente, codigo)
     pedido = cliente.post(f"/pedidos/{codigo}/cancelar").json()
@@ -213,7 +213,7 @@ def test_lo_que_la_tienda_devolvio_en_paypal(
     estado: str,
     con_dinero: bool,
 ) -> None:
-    paypal.cobrar_de_menos = True
+    paypal.cobra_otra_cosa = {"value": "0.01"}
     codigo = por_pagar(cliente, (galleta, 1))
     capturar(cliente, codigo)
     paypal.dejar_captura_en(estado)

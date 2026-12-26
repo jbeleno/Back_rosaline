@@ -190,7 +190,7 @@ def test_un_token_revocado_se_renueva(cliente: TestClient, galleta: Producto, pa
 def test_se_guarda_lo_que_paypal_cobro_de_verdad(
     cliente: TestClient, galleta: Producto, db: Session, paypal: PayPalFalso
 ) -> None:
-    paypal.cobrar_de_menos = True
+    paypal.cobra_otra_cosa = {"value": "0.01"}
     capturar(cliente, por_pagar(cliente, (galleta, 1)))
     assert pagos(db) == [("paypal", "en_revision", "0.01")]
 

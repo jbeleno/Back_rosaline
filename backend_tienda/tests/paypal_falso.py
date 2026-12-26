@@ -24,7 +24,7 @@ class PayPalFalso:
         self.caido = False
         self.cortar_tras_cobrar = False
         self.estado_de_captura = "COMPLETED"
-        self.cobrar_de_menos = False
+        self.cobra_otra_cosa: dict[str, str] = {}
         self.tarda = 0.0
         self.cobra_tarde = False
         self.captura_sin_importe = False
@@ -104,7 +104,7 @@ class PayPalFalso:
                 self._rechazadas.add(clave)
                 return 422, {"details": [{"issue": self.motivo}]}
             self.capturas_hechas += 1
-            importe = dict(unidad["amount"], value="0.01") if self.cobrar_de_menos else unidad["amount"]
+            importe = unidad["amount"] | self.cobra_otra_cosa
             captura = {"id": f"CAP-{orden['id']}", "status": self.estado_de_captura, "amount": importe}
             if self.captura_sin_importe:
                 del captura["amount"]

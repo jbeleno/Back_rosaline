@@ -79,14 +79,20 @@ def test_un_pago_rechazado_se_puede_reintentar(
     assert capturar(cliente, codigo).json()["estado"] == "confirmado"
 
 
-@pytest.mark.parametrize("fallo", ["retenido", "de menos"])
+@pytest.mark.parametrize(
+    ("estado", "cobro"),
+    [("PENDING", {}), ("COMPLETED", {"value": "0.01"}), ("COMPLETED", {"currency_code": "MXN"})],
+    ids=["retenido", "de menos", "en otra moneda"],
+)
 def test_un_cobro_dudoso_lo_revisa_la_tienda(
-    cliente: TestClient, admin: Persona, galleta: Producto, paypal: PayPalFalso, fallo: str
+    cliente: TestClient,
+    admin: Persona,
+    galleta: Producto,
+    paypal: PayPalFalso,
+    estado: str,
+    cobro: dict[str, str],
 ) -> None:
-    if fallo == "retenido":
-        paypal.estado_de_captura = "PENDING"
-    else:
-        paypal.cobrar_de_menos = True
+    paypal.estado_de_captura, paypal.cobra_otra_cosa = estado, cobro
     codigo = por_pagar(cliente, (galleta, 1))
     pedido = capturar(cliente, codigo).json()
     assert (pedido["estado"], pedido["pagado"], pedido["reserva_expira"]) == ("pendiente", False, None)
