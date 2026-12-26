@@ -89,3 +89,25 @@ def test_la_auditoria_guarda_quien_hizo_cada_cambio(sesiones):
         ("productos", 1, admin_id, "POST /productos/"),
         ("productos", 2, admin_id, "POST /productos/"),
     ]
+
+
+def test_audit_log_no_guarda_contrasenas_ni_pines(sesiones):
+    def con_secretos():
+        with sesiones() as db:
+            return db.execute(text(
+                "SELECT count(*) FROM audit_log WHERE concat(datos_anteriores, datos_nuevos, cambios) "
+                "~ '\"(contraseña|token_confirmacion|token_reset)\"'"
+            )).scalar()
+
+    alembic("downgrade", "d4e5f6a7b8c9")
+    with sesiones() as db:
+        crud.crear_usuario(db, schemas.UsuarioCreate(correo="antes@example.com", contraseña="password123"))
+    assert con_secretos() == 1
+
+    alembic("upgrade", "head")
+    assert con_secretos() == 0
+
+    with sesiones() as db:
+        usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo="ya@example.com", contraseña="password123"))
+        crud.generar_pin_recuperacion(db, usuario.correo)
+    assert con_secretos() == 0

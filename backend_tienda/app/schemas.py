@@ -448,6 +448,8 @@ class DetalleCarrito(DetalleCarritoBase):
         return self
     model_config = ConfigDict(from_attributes=True)
 
+SECRETOS_DE_USUARIO = {"contraseña", "token_confirmacion", "token_reset"}
+
 class AuditLogBase(BaseModel):
     tabla_nombre: str
     registro_id: int
@@ -465,6 +467,15 @@ class AuditLog(AuditLogBase):
     cambios: Optional[dict] = None
     metadatos_extra: Optional[dict] = None
     
+
+    # Las filas antiguas pueden traer el hash de la contraseña o un PIN
+    @field_validator("datos_anteriores", "datos_nuevos", "cambios")
+    @classmethod
+    def sin_secretos(cls, v):
+        if v is None:
+            return None
+        return {clave: valor for clave, valor in v.items() if clave not in SECRETOS_DE_USUARIO}
+
     model_config = ConfigDict(from_attributes=True)
 class PagoPedidoRequest(BaseModel):
     paypal_order_id: str = Field(..., pattern=r"^[A-Za-z0-9-]{1,64}$", description="Id de la orden aprobada en PayPal")
