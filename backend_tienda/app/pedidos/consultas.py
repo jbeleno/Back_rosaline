@@ -45,14 +45,13 @@ def es_suyo(db: Session, pedido: Pedido, quien: Identidad | None) -> bool:
         return False
     if pedido.id_cliente is None:
         return (pedido.correo or "").lower() == quien.correo.lower()
-    cliente = clientes.de_usuario(db, quien.id_usuario)
-    return cliente is not None and cliente.id_cliente == pedido.id_cliente
+    return pedido.id_cliente == clientes.id_de_usuario(db, quien.id_usuario)
 
 
 def de_cuenta(db: Session, quien: Identidad, pagina: Paginacion) -> dict[str, Any]:
-    cliente = clientes.de_usuario(db, quien.id_usuario)
+    id_cliente = clientes.id_de_usuario(db, quien.id_usuario)
     sin_cuenta = Pedido.id_cliente.is_(None) & (func.lower(Pedido.correo) == quien.correo.lower())
-    suyos = or_(Pedido.id_cliente == cliente.id_cliente, sin_cuenta) if cliente else sin_cuenta
+    suyos = or_(Pedido.id_cliente == id_cliente, sin_cuenta) if id_cliente else sin_cuenta
     return pagina.listar(db, _recientes().where(suyos))
 
 

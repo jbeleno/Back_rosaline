@@ -20,6 +20,10 @@ def de_usuario(db: Session, id_usuario: int) -> Cliente | None:
     return db.scalar(select(Cliente).where(Cliente.id_usuario == id_usuario))
 
 
+def id_de_usuario(db: Session, id_usuario: int) -> int | None:
+    return db.scalar(select(Cliente.id_cliente).where(Cliente.id_usuario == id_usuario))
+
+
 def listar(db: Session, pagina: Paginacion, buscar: str | None) -> dict[str, Any]:
     consulta = (
         select(Cliente)
