@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .errores import ErrorDeNegocio
+from .mensajes import en_palabras
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def registrar_respuestas_de_error(app: FastAPI) -> None:
                 "campo": ".".join(
                     str(parte) for parte in fallo["loc"] if parte not in ("body", "query", "path")
                 ),
-                "mensaje": fallo["msg"],
+                "mensaje": en_palabras(fallo),
             }
             for fallo in error.errors()
         ]

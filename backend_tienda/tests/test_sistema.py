@@ -223,3 +223,22 @@ def test_el_contrato_publicado_esta_al_dia() -> None:
     assert contrato.FICHERO.read_text(encoding="utf-8") == contrato.actual(), (
         "ejecuta `python -m app.contrato`"
     )
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({"correo": "ana@ejemplo..com"}, "Ese correo no es válido"),
+        ({"nombre": ""}, "Falta este dato"),
+        ({"nombre": "a" * 300}, "Como mucho, 255 caracteres"),
+        ({"telefono": "123"}, "Al menos, 7 caracteres"),
+        ({"telefono": "no lo tengo"}, "Tiene algo que no se admite"),
+        ({"modalidad": "domicilio"}, "Falta la dirección de entrega"),
+        ({"entrega_fecha": "mañana"}, "Este dato no es válido"),
+    ],
+)
+def test_lo_que_hay_que_corregir_se_dice_en_español(
+    cliente: TestClient, galleta: Producto, cambios: dict[str, str], mensaje: str
+) -> None:
+    respuesta = cliente.post("/pedidos", json=compra(cliente, (galleta, 1)) | cambios)
+    assert [error["mensaje"] for error in respuesta.json()["errores"]] == [mensaje]
