@@ -1,44 +1,22 @@
 # Back_rosaline
 
-Backend de e-commerce con FastAPI, JWT, Alembic, auditoría automática y pipeline de despliegue completo (gunicorn + nginx + systemd) para Ubuntu.
+[![CI](https://github.com/jbeleno/Back_rosaline/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/Back_rosaline/actions/workflows/ci.yml)
 
-> El código y la documentación viven en [`backend_tienda/`](./backend_tienda).
->
-> 📖 **Ver el README completo:** [backend_tienda/README.md](./backend_tienda/README.md)
+Backend de e-commerce con FastAPI, PostgreSQL, JWT por roles, migraciones Alembic y auditoría de cambios.
 
----
-
-## Estructura del repositorio
-
-```
-Back_rosaline/
-└── backend_tienda/          # Aplicación FastAPI completa
-    ├── app/
-    ├── alembic/
-    ├── tests/
-    ├── deploy.sh
-    ├── nginx.conf
-    ├── gunicorn.conf.py
-    ├── fastapi-ecommerce.service
-    ├── requirements.txt
-    └── README.md            # ← Documentación detallada
-```
-
-## Quick start
+## Probarlo
 
 ```bash
-cd backend_tienda
-cp .env.example .env
-# Editar .env con DATABASE_URL y SECRET_KEY
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
+git clone https://github.com/jbeleno/Back_rosaline.git
+cd Back_rosaline
+docker compose up --build
 ```
+
+API en http://localhost:8000/docs, con datos de ejemplo. Sin Docker, y todo lo demás: [backend_tienda/README.md](./backend_tienda/README.md).
 
 ## Frontend
 
-UI complementaria: [front_rosaline](https://github.com/jbeleno/front_rosaline).
+[front_rosaline](https://github.com/jbeleno/front_rosaline).
 
 ## Licencia
 
