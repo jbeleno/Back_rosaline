@@ -2,7 +2,6 @@
 Tests de integración para endpoints de pedidos y clientes.
 """
 
-import pytest
 from tests.conftest import get_auth_headers
 
 
@@ -23,7 +22,7 @@ class TestClienteEndpoints:
             headers=get_auth_headers(token_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["nombre"] == "María"
         assert data["apellido"] == "González"
@@ -85,7 +84,7 @@ class TestPedidoEndpoints:
             headers=get_auth_headers(token_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["estado"] == "pendiente"
         assert "id_pedido" in data
@@ -170,7 +169,7 @@ class TestDetallePedidoEndpoints:
             headers=get_auth_headers(token_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["cantidad"] == 5
         assert "subtotal" in data

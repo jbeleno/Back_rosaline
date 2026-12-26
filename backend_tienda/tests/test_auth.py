@@ -4,7 +4,6 @@ Tests unitarios para el módulo de autenticación (auth.py).
 Prueba las funciones de hash de contraseñas, creación y verificación de tokens JWT.
 """
 
-import pytest
 from datetime import timedelta
 from app.auth import (
     hash_password,

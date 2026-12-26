@@ -12,7 +12,6 @@ os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://test.local"
 
 from app.database import Base
 from app.main import app, get_db
-from app import models
 
 # Crear engine de prueba con SQLite en memoria
 engine = create_engine(
@@ -57,6 +56,13 @@ def client(db_session):
     app.dependency_overrides.clear()
 
 
+def confirmar(db_session, usuario):
+    """Marca la cuenta como confirmada: sin eso /login responde 403."""
+    usuario.email_verificado = "S"
+    db_session.commit()
+    return usuario
+
+
 @pytest.fixture
 def usuario_test(db_session):
     """Crea un usuario de prueba."""
@@ -71,7 +77,7 @@ def usuario_test(db_session):
             rol="cliente"
         )
     )
-    return usuario
+    return confirmar(db_session, usuario)
 
 
 @pytest.fixture
@@ -88,7 +94,7 @@ def usuario_admin_test(db_session):
             rol="admin"
         )
     )
-    return usuario
+    return confirmar(db_session, usuario)
 
 
 @pytest.fixture

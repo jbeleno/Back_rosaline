@@ -20,7 +20,7 @@ class TestCarritoEndpoints:
             headers=get_auth_headers(token_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["estado"] == "activo"
         assert "id_carrito" in data
@@ -105,11 +105,10 @@ class TestDetalleCarritoEndpoints:
             headers=get_auth_headers(token_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["cantidad"] == cantidad
         # Usar pytest.approx para comparar números de punto flotante
-        import pytest
         assert data["subtotal"] == pytest.approx(subtotal, rel=1e-9)
     
     def test_crear_detalle_carrito_sin_inventario(self, client, cliente_test, categoria_test, token_test, token_admin_test):

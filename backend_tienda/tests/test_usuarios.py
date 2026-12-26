@@ -2,7 +2,6 @@
 Tests de integración para endpoints de autenticación y usuarios.
 """
 
-import pytest
 from tests.conftest import get_auth_headers
 
 
@@ -78,7 +77,7 @@ class TestUsuarioEndpoints:
             }
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["correo"] == "nuevo@example.com"
         assert data["rol"] == "cliente"
@@ -113,7 +112,7 @@ class TestUsuarioEndpoints:
         
         # Puede pasar validación básica pero debería fallar por formato
         # Si no falla aquí, fallará en el endpoint
-        assert response.status_code in [200, 422]
+        assert response.status_code == 422
     
     def test_actualizar_usuario_exitoso(self, client, usuario_test, token_admin_test):
         """Prueba actualizar usuario exitosamente."""

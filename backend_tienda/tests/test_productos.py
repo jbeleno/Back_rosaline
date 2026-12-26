@@ -2,7 +2,6 @@
 Tests de integración para endpoints de productos y categorías.
 """
 
-import pytest
 from tests.conftest import get_auth_headers
 
 
@@ -22,7 +21,7 @@ class TestCategoriaEndpoints:
             headers=get_auth_headers(token_admin_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["nombre"] == "Ropa"
         assert "id_categoria" in data
@@ -64,7 +63,7 @@ class TestProductoEndpoints:
             headers=get_auth_headers(token_admin_test)
         )
         
-        assert response.status_code == 200
+        assert response.status_code == 201
         data = response.json()
         assert data["nombre"] == "Laptop"
         assert data["precio"] == 1299.99
@@ -101,7 +100,7 @@ class TestProductoEndpoints:
             headers=get_auth_headers(token_admin_test)
         )
         
-        assert response.status_code == 400
+        assert response.status_code == 422
     
     def test_listar_productos(self, client, producto_test):
         """Prueba listar productos."""
