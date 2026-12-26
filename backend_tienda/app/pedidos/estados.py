@@ -64,9 +64,7 @@ def apuntar_devolucion(pedido: Pedido) -> None:
 def _entregar(db: Session, pedido: Pedido, id_usuario: int, nota: str | None) -> None:
     if not pedido.pagado:
         metodo = MetodoPago(pedido.metodo_pago)
-        # Un pedido de PayPal que llega aquí sin cobrar lo paga quien lo recibe
-        en_mano = MetodoPago.efectivo if metodo == MetodoPago.paypal else metodo
-        pagos.anotar(db, pedido.id_pedido, en_mano, EstadoPago.cobrado, pedido.total, pedido.moneda)
+        pagos.anotar(db, pedido.id_pedido, metodo, EstadoPago.cobrado, pedido.total, pedido.moneda)
     anotar(db, pedido, EstadoPedido.entregado, id_usuario, nota)
 
 
@@ -87,6 +85,9 @@ def cambiar(db: Session, pedido: Pedido, nuevo: EstadoPedido, id_usuario: int, n
             if pago.estado == EstadoPago.en_revision:
                 pago.estado, pago.actualizado = EstadoPago.cobrado, ahora()
         _cerrar_ordenes(pedido)
+        if not pedido.pagado:
+            # Lo que PayPal no cobró lo paga quien lo recibe
+            pedido.metodo_pago = MetodoPago.efectivo
         anotar(db, pedido, nuevo, id_usuario, nota)
     else:
         anotar(db, pedido, nuevo, id_usuario, nota)

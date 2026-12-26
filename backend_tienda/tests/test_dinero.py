@@ -50,7 +50,8 @@ def test_si_la_tienda_cancela_lo_que_paypal_cobro_queda_por_devolver(
 def test_si_la_tienda_confirma_lo_que_paypal_cobro_no_se_cobra_al_entregar(
     cobrado_sin_apuntar: str, admin: Persona, db: Session, buzon: list[Mensaje]
 ) -> None:
-    assert cambiar(admin, cobrado_sin_apuntar, "confirmado").json()["pagado"] is True
+    pedido = cambiar(admin, cobrado_sin_apuntar, "confirmado").json()
+    assert (pedido["pagado"], pedido["metodo_pago"]) == (True, "paypal")
     assert "al recibirlo" not in "".join(buzon[-1].parrafos)
     for estado in ("listo", "entregado"):
         cambiar(admin, cobrado_sin_apuntar, estado)
@@ -62,7 +63,7 @@ def test_lo_que_la_tienda_confirma_sin_cobrar_se_paga_al_recibirlo(
 ) -> None:
     codigo = por_pagar(cliente, (galleta, 1))
     for estado in ("confirmado", "listo", "entregado"):
-        assert cambiar(admin, codigo, estado).status_code == 200
+        assert cambiar(admin, codigo, estado).json()["metodo_pago"] == "efectivo"
     assert pagos(db) == [("paypal", "anulado", "3.50"), ("efectivo", "cobrado", "3.50")]
 
 
