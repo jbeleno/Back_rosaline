@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.main import app
 from app.usuarios import consultas, intentos
 from app.usuarios.modelos import Rol, Usuario
 
@@ -85,15 +86,41 @@ def test_el_codigo_vale_una_vez_y_el_nuevo_anula_al_anterior(
     assert entrar_con_pin(cliente, laura.correo, segundo).status_code == 400
 
 
-def test_a_los_cinco_fallos_el_codigo_bueno_ya_no_vale(
+def otro_codigo(bueno: str | None) -> str:
+    return "00000000" if bueno != "00000000" else "11111111"
+
+
+def test_tras_cinco_fallos_hay_que_pedir_otro_codigo(
     cliente: TestClient, buzon: list[Mensaje], laura: Persona
 ) -> None:
     cliente.post("/usuarios/pin", json={"correo": laura.correo})
-    bueno = buzon[0].destacado or ""
-    malo = "00000000" if bueno != "00000000" else "11111111"
+    malo = otro_codigo(buzon[0].destacado)
     for _ in range(5):
         assert entrar_con_pin(cliente, laura.correo, malo).status_code == 400
-    assert entrar_con_pin(cliente, laura.correo, bueno).status_code == 400
+    assert entrar_con_pin(cliente, laura.correo, buzon[0].destacado).status_code == 429
+    cliente.post("/usuarios/pin", json={"correo": laura.correo})
+    assert entrar_con_pin(cliente, laura.correo, buzon[1].destacado).status_code == 200
+
+
+def test_fallar_codigos_de_otra_persona_no_le_anula_el_suyo(buzon: list[Mensaje], laura: Persona) -> None:
+    atacante, duenya = TestClient(app, client=("198.51.100.7", 1)), TestClient(app, client=("203.0.113.9", 1))
+    duenya.post("/usuarios/pin", json={"correo": laura.correo})
+    for _ in range(8):
+        entrar_con_pin(atacante, laura.correo, otro_codigo(buzon[0].destacado))
+    assert entrar_con_pin(duenya, laura.correo, buzon[0].destacado).status_code == 200
+
+
+def test_un_codigo_no_se_adivina_repartiendose_entre_redes(
+    buzon: list[Mensaje], laura: Persona, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.usuarios import pines
+
+    monkeypatch.setattr(pines, "FALLOS", 3)
+    redes = [TestClient(app, client=(f"198.51.100.{n}", 1)) for n in range(4)]
+    redes[0].post("/usuarios/pin", json={"correo": laura.correo})
+    for navegador_ in redes[:3]:
+        entrar_con_pin(navegador_, laura.correo, otro_codigo(buzon[0].destacado))
+    assert entrar_con_pin(redes[3], laura.correo, buzon[0].destacado).status_code == 400
 
 
 def test_el_codigo_caduca(
@@ -107,8 +134,6 @@ def test_el_codigo_caduca(
 
 
 def test_fallar_con_el_correo_de_otra_persona_no_la_deja_fuera(laura: Persona) -> None:
-    from app.main import app
-
     atacante, duenya = TestClient(app, client=("198.51.100.7", 1)), TestClient(app, client=("203.0.113.9", 1))
     codigos = [entrar(atacante, laura.correo, "mala").status_code for _ in range(7)]
     assert codigos == [401] * 5 + [429] * 2

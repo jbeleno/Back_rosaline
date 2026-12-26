@@ -46,6 +46,7 @@ def limitar_envios(db: Session, correo: str, ip: str) -> None:
     red = intentos.red(ip)
     intentos.contar(db, f"pin:{red}", 20, intentos.HORA)
     intentos.contar(db, f"pin:{red}:{correo.lower()}", 5, intentos.HORA)
+    intentos.olvidar(db, f"probar-pin:{red}:{correo.lower()}")
 
 
 def enviar_pin(db: Session, correo: str) -> None:
@@ -60,7 +61,9 @@ def enviar_pin(db: Session, correo: str) -> None:
 
 def entrar_con_pin(db: Session, correo: str, pin: str, contraseña: str, ip: str) -> Usuario:
     """Estrena la cuenta o la recupera: fija la contraseña y cierra las sesiones que hubiera."""
-    intentos.contar(db, f"probar-pin:{intentos.red(ip)}", 30, intentos.HORA)
+    red = intentos.red(ip)
+    intentos.contar(db, f"probar-pin:{red}", 30, intentos.HORA)
+    intentos.contar(db, f"probar-pin:{red}:{correo.lower()}", 5, intentos.CUARTO_DE_HORA)
     usuario = consultas.por_correo(db, correo)
     if usuario is None or not pines.gastar(db, usuario.id_usuario, pin):
         raise ErrorDeNegocio(PIN_NO_VALIDO)

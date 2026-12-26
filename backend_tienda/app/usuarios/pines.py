@@ -20,7 +20,8 @@ from .modelos import Pin
 
 CIFRAS = 8
 VIDA = timedelta(minutes=15)
-FALLOS = 5
+# Entre todas las redes. Bajo, cualquiera podría anular el código de otra persona a base de fallar
+FALLOS = 50
 
 
 def _huella(id_usuario: int, pin: str) -> str:
@@ -42,7 +43,7 @@ def renovar(db: Session, id_usuario: int) -> str:
 
 
 def gastar(db: Session, id_usuario: int, pin: str) -> bool:
-    """True si es el PIN enviado, que ya no vuelve a valer. Tras varios fallos hay que pedir otro."""
+    """True si es el PIN enviado, que ya no vuelve a valer. Tras muchos fallos hay que pedir otro."""
     guardada = db.scalar(
         update(Pin)
         .where(Pin.id_usuario == id_usuario, Pin.expira > ahora(), Pin.fallos < FALLOS)
