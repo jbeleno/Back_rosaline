@@ -3,7 +3,10 @@ Credenciales generadas con passlib 1.7.4 (bcrypt) y python-jose 3.3.0: las cuent
 guardadas y las sesiones abiertas tienen que seguir validando.
 """
 
-from app import auth
+from pydantic import SecretStr
+
+from app.nucleo.ajustes import ajustes
+from app.usuarios import claves, tokens
 
 HASH_GUARDADO = "$2b$12$b/mGjlb/AqHwYlJxMk4Lw.UPJXJkXpkNHqPKUSNr4CSEXNwjaIAmi"
 CLAVE_LARGA = "clave-ñ" * 12
@@ -17,25 +20,25 @@ TOKEN_EMITIDO = (
 
 
 def test_hash_guardado_sigue_validando():
-    assert auth.verify_password("password123", HASH_GUARDADO)
-    assert not auth.verify_password("password124", HASH_GUARDADO)
+    assert claves.coincide("password123", HASH_GUARDADO)
+    assert not claves.coincide("password124", HASH_GUARDADO)
 
 
 def test_clave_de_mas_de_72_bytes_sigue_validando():
     assert len(CLAVE_LARGA.encode()) > 72
-    assert auth.verify_password(CLAVE_LARGA, HASH_CLAVE_LARGA)
-    assert auth.verify_password(CLAVE_LARGA, auth.hash_password(CLAVE_LARGA))
+    assert claves.coincide(CLAVE_LARGA, HASH_CLAVE_LARGA)
+    assert claves.coincide(CLAVE_LARGA, claves.cifrar(CLAVE_LARGA))
 
 
 def test_token_emitido_sigue_validando(monkeypatch):
-    monkeypatch.setattr(auth, "SECRET_KEY", SECRETO_DE_PRUEBA)
+    monkeypatch.setattr(ajustes(), "secret_key", SecretStr(SECRETO_DE_PRUEBA))
 
-    payload = auth.verificar_token(TOKEN_EMITIDO)
+    payload = tokens.leer(TOKEN_EMITIDO)
 
     assert (payload["sub"], payload["id_usuario"], payload["rol"]) == ("a@b.co", 7, "admin")
 
 
 def test_token_firmado_con_otro_secreto_se_rechaza(monkeypatch):
-    monkeypatch.setattr(auth, "SECRET_KEY", "otro-secreto-otro-secreto-otro-secreto")
+    monkeypatch.setattr(ajustes(), "secret_key", SecretStr("otro-secreto-otro-secreto-otro-secreto"))
 
-    assert auth.verificar_token(TOKEN_EMITIDO) is None
+    assert tokens.leer(TOKEN_EMITIDO) is None

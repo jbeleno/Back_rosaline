@@ -38,9 +38,10 @@ loglevel = os.getenv("GUNICORN_LOG_LEVEL", "info")
 preload_app = True  # reduce la latencia inicial y evita conexiones duplicadas
 worker_tmp_dir = "/dev/shm"
 
+
 def on_starting(server):
     server.log.info("Iniciando Gunicorn con configuración de FastAPI E-commerce")
 
+
 def when_ready(server):
     server.log.info("Gunicorn listo; notificando a systemd.")
-

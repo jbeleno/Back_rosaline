@@ -6,13 +6,15 @@ peticiones en paralelo no se salten el límite.
 """
 
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any, Literal, cast
 
-from fastapi import HTTPException
+from sqlalchemy import CursorResult, update
 from sqlalchemy.orm import Session
 
-from . import models
-from .clock import utcnow
+from ..nucleo.errores import DemasiadosIntentos
+from ..nucleo.reloj import ahora
+from .modelos import Usuario
 
 MAX_LOGIN = 5
 BLOQUEO_LOGIN = timedelta(minutes=15)
@@ -20,58 +22,64 @@ MAX_POR_PIN = 5
 MAX_PIN_POR_CUENTA = 10
 BLOQUEO_PIN = timedelta(hours=1)
 
-PINES = {
+type TipoPin = Literal["confirmacion", "reset"]
+
+PINES: dict[str, tuple[str, str]] = {
     "confirmacion": ("token_confirmacion", "intentos_confirmacion"),
     "reset": ("token_reset", "intentos_reset"),
 }
 
 
-def generar_pin() -> str:
-    return f"{secrets.randbelow(1_000_000):06d}"
-
-
-def _sumar(db: Session, usuario: models.Usuario, contador: str, maximo: int) -> bool:
-    columna = getattr(models.Usuario, contador)
-    filas = db.query(models.Usuario).filter(
-        models.Usuario.id_usuario == usuario.id_usuario, columna < maximo
-    ).update({columna: columna + 1}, synchronize_session=False)
+def _sumar(db: Session, usuario: Usuario, contador: str, maximo: int) -> bool:
+    columna = getattr(Usuario, contador)
+    resultado = db.execute(
+        update(Usuario)
+        .where(Usuario.id_usuario == usuario.id_usuario, columna < maximo)
+        .values({columna: columna + 1})
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
     db.refresh(usuario)
-    return bool(filas)
+    return cast("CursorResult[Any]", resultado).rowcount > 0
 
 
-def _poner(db: Session, usuario: models.Usuario, **valores):
+def _poner(db: Session, usuario: Usuario, **valores: int | datetime | None) -> None:
     # Sin pasar por el ORM: un contador no es un cambio que auditar
-    db.query(models.Usuario).filter(models.Usuario.id_usuario == usuario.id_usuario).update(
-        valores, synchronize_session=False
+    db.execute(
+        update(Usuario)
+        .where(Usuario.id_usuario == usuario.id_usuario)
+        .values(valores)
+        .execution_options(synchronize_session=False)
     )
     db.commit()
     db.refresh(usuario)
 
 
-def _reservar(db: Session, usuario: models.Usuario, contador: str, bloqueo: str, maximo: int, duracion: timedelta):
+def _reservar(
+    db: Session, usuario: Usuario, contador: str, bloqueo: str, maximo: int, duracion: timedelta
+) -> None:
     hasta = getattr(usuario, bloqueo)
-    if hasta and utcnow() >= hasta:
+    if hasta and ahora() >= hasta:
         _poner(db, usuario, **{contador: 0, bloqueo: None})
     elif hasta:
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Vuelve a probar más tarde.")
+        raise DemasiadosIntentos
 
     if not _sumar(db, usuario, contador, maximo):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Vuelve a probar más tarde.")
+        raise DemasiadosIntentos
     if getattr(usuario, contador) >= maximo:
-        _poner(db, usuario, **{bloqueo: utcnow() + duracion})
+        _poner(db, usuario, **{bloqueo: ahora() + duracion})
 
 
-def reservar_login(db: Session, usuario: models.Usuario):
+def reservar_login(db: Session, usuario: Usuario) -> None:
     _reservar(db, usuario, "login_intentos", "login_bloqueado_hasta", MAX_LOGIN, BLOQUEO_LOGIN)
 
 
-def limpiar_login(db: Session, usuario: models.Usuario):
+def limpiar_login(db: Session, usuario: Usuario) -> None:
     db.commit()
     _poner(db, usuario, login_intentos=0, login_bloqueado_hasta=None)
 
 
-def comprobar_pin(db: Session, usuario: models.Usuario, tipo: str, pin: str) -> bool:
+def comprobar_pin(db: Session, usuario: Usuario, tipo: TipoPin, pin: str) -> bool:
     """Compara el PIN; tras MAX_POR_PIN fallos lo invalida."""
     token, contador = PINES[tipo]
     guardado = getattr(usuario, token)

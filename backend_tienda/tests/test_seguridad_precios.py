@@ -3,17 +3,24 @@ import json
 import urllib.request
 
 import pytest
+from pydantic import SecretStr
 
-from app import crud, models, schemas
+from app import modelos
+from app.clientes import servicio as clientes
+from app.clientes.esquemas import ClienteCreate
+from app.nucleo.ajustes import ajustes
 from tests.conftest import cabeceras, crear_cuenta
 
 
 @pytest.fixture
 def compra(client, db_session, producto_test):
     usuario = crear_cuenta(db_session, "ana@example.com")
-    cliente = crud.crear_cliente(db_session, schemas.ClienteCreate(
-        id_usuario=usuario.id_usuario, nombre="Ana", apellido="Prueba", direccion="Calle 1 # 2-3"
-    ))
+    cliente = clientes.crear(
+        db_session,
+        ClienteCreate(
+            id_usuario=usuario.id_usuario, nombre="Ana", apellido="Prueba", direccion="Calle 1 # 2-3"
+        ),
+    )
     crear_cuenta(db_session, "admin@example.com", "admin")
     return {
         "cliente": cliente.id_cliente,
@@ -25,13 +32,21 @@ def compra(client, db_session, producto_test):
 
 
 def pedir(client, compra, cantidad=2, **extra):
-    pedido = client.post("/pedidos/", json={
-        "id_cliente": compra["cliente"], "direccion_envio": "Calle 1 # 2-3", **extra
-    }, headers=compra["yo"]).json()
-    detalle = client.post("/detalle_pedidos/", json={
-        "id_pedido": pedido["id_pedido"], "id_producto": compra["producto"],
-        "cantidad": cantidad, "precio_unitario": 0.01,
-    }, headers=compra["yo"]).json()
+    pedido = client.post(
+        "/pedidos/",
+        json={"id_cliente": compra["cliente"], "direccion_envio": "Calle 1 # 2-3", **extra},
+        headers=compra["yo"],
+    ).json()
+    detalle = client.post(
+        "/detalle_pedidos/",
+        json={
+            "id_pedido": pedido["id_pedido"],
+            "id_producto": compra["producto"],
+            "cantidad": cantidad,
+            "precio_unitario": 0.01,
+        },
+        headers=compra["yo"],
+    ).json()
     return pedido, detalle
 
 
@@ -43,7 +58,7 @@ def pagar(client, compra, pedido, orden="ORDEN-1"):
 
 def estado(db_session, pedido):
     db_session.expire_all()
-    return db_session.get(models.Pedido, pedido["id_pedido"]).estado
+    return db_session.get(modelos.Pedido, pedido["id_pedido"]).estado
 
 
 def test_el_precio_del_pedido_sale_de_la_base(client, compra):
@@ -56,10 +71,16 @@ def test_el_precio_del_pedido_sale_de_la_base(client, compra):
 def test_editar_una_linea_de_pedido_no_cambia_el_precio(client, compra):
     pedido, detalle = pedir(client, compra)
 
-    editado = client.put(f"/detalle_pedidos/{detalle['id_detalle']}", json={
-        "id_pedido": pedido["id_pedido"], "id_producto": compra["producto"],
-        "cantidad": 3, "precio_unitario": 0.01,
-    }, headers=compra["yo"]).json()
+    editado = client.put(
+        f"/detalle_pedidos/{detalle['id_detalle']}",
+        json={
+            "id_pedido": pedido["id_pedido"],
+            "id_producto": compra["producto"],
+            "cantidad": 3,
+            "precio_unitario": 0.01,
+        },
+        headers=compra["yo"],
+    ).json()
 
     assert editado["subtotal"] == pytest.approx(3 * compra["precio"])
 
@@ -67,27 +88,38 @@ def test_editar_una_linea_de_pedido_no_cambia_el_precio(client, compra):
 def test_el_precio_del_carrito_sale_de_la_base(client, db_session, compra):
     carrito = client.post("/carritos/", json={"id_cliente": compra["cliente"]}, headers=compra["yo"]).json()
     linea = {
-        "id_carrito": carrito["id_carrito"], "id_producto": compra["producto"],
-        "cantidad": 1, "precio_unitario": 0.01, "subtotal": 0.01,
+        "id_carrito": carrito["id_carrito"],
+        "id_producto": compra["producto"],
+        "cantidad": 1,
+        "precio_unitario": 0.01,
+        "subtotal": 0.01,
     }
     creada = client.post("/detalle_carrito/", json=linea, headers=compra["yo"]).json()
     editada = client.put(
-        f"/detalle_carrito/{creada['id_detalle_carrito']}", json={**linea, "cantidad": 2}, headers=compra["yo"]
+        f"/detalle_carrito/{creada['id_detalle_carrito']}",
+        json={**linea, "cantidad": 2},
+        headers=compra["yo"],
     ).json()
 
     assert creada["subtotal"] == compra["precio"]
     assert editada["subtotal"] == pytest.approx(2 * compra["precio"])
     db_session.expire_all()
-    guardada = db_session.query(models.DetalleCarrito).one()
+    guardada = db_session.query(modelos.DetalleCarrito).one()
     assert float(guardada.precio_unitario) == compra["precio"]
 
 
 def test_un_carrito_abierto_muestra_el_precio_de_hoy(client, db_session, compra):
     carrito = client.post("/carritos/", json={"id_cliente": compra["cliente"]}, headers=compra["yo"]).json()
-    client.post("/detalle_carrito/", json={
-        "id_carrito": carrito["id_carrito"], "id_producto": compra["producto"], "cantidad": 2,
-    }, headers=compra["yo"])
-    db_session.get(models.Producto, compra["producto"]).precio = 10
+    client.post(
+        "/detalle_carrito/",
+        json={
+            "id_carrito": carrito["id_carrito"],
+            "id_producto": compra["producto"],
+            "cantidad": 2,
+        },
+        headers=compra["yo"],
+    )
+    db_session.get(modelos.Producto, compra["producto"]).precio = 10
     db_session.commit()
 
     linea = client.get("/detalle_carrito/", headers=compra["yo"]).json()[0]
@@ -97,9 +129,15 @@ def test_un_carrito_abierto_muestra_el_precio_de_hoy(client, db_session, compra)
 
 def test_el_cliente_no_confirma_su_pago(client, db_session, compra):
     pedido, _ = pedir(client, compra, estado="Pago confirmado")
-    client.put(f"/pedidos/{pedido['id_pedido']}", json={
-        "id_cliente": compra["cliente"], "direccion_envio": "Calle 1 # 2-3", "estado": "Pago confirmado",
-    }, headers=compra["yo"])
+    client.put(
+        f"/pedidos/{pedido['id_pedido']}",
+        json={
+            "id_cliente": compra["cliente"],
+            "direccion_envio": "Calle 1 # 2-3",
+            "estado": "Pago confirmado",
+        },
+        headers=compra["yo"],
+    )
 
     assert estado(db_session, pedido) == "pendiente"
 
@@ -107,11 +145,13 @@ def test_el_cliente_no_confirma_su_pago(client, db_session, compra):
 @pytest.mark.parametrize("metodo", ["post", "put", "delete"])
 def test_un_pedido_pagado_no_admite_cambios_del_cliente(client, db_session, compra, metodo):
     pedido, detalle = pedir(client, compra)
-    db_session.get(models.Pedido, pedido["id_pedido"]).estado = "Pago confirmado"
+    db_session.get(modelos.Pedido, pedido["id_pedido"]).estado = "Pago confirmado"
     db_session.commit()
     linea = {
-        "id_pedido": pedido["id_pedido"], "id_producto": compra["producto"],
-        "cantidad": 9, "precio_unitario": 1,
+        "id_pedido": pedido["id_pedido"],
+        "id_producto": compra["producto"],
+        "cantidad": 9,
+        "precio_unitario": 1,
     }
     url = "/detalle_pedidos/" if metodo == "post" else f"/detalle_pedidos/{detalle['id_detalle']}"
 
@@ -121,7 +161,7 @@ def test_un_pedido_pagado_no_admite_cambios_del_cliente(client, db_session, comp
 
 
 def test_sin_credenciales_de_paypal_queda_pendiente(client, db_session, compra, monkeypatch):
-    monkeypatch.delenv("PAYPAL_CLIENT_ID", raising=False)
+    monkeypatch.setattr(ajustes(), "paypal_client_id", None)
     pedido, _ = pedir(client, compra)
 
     response = pagar(client, compra, pedido)
@@ -133,8 +173,8 @@ def test_sin_credenciales_de_paypal_queda_pendiente(client, db_session, compra, 
 
 @pytest.fixture
 def paypal_simulado(monkeypatch):
-    monkeypatch.setenv("PAYPAL_CLIENT_ID", "cliente-de-prueba")
-    monkeypatch.setenv("PAYPAL_CLIENT_SECRET", "secreto-de-prueba")
+    monkeypatch.setattr(ajustes(), "paypal_client_id", "cliente-de-prueba")
+    monkeypatch.setattr(ajustes(), "paypal_client_secret", SecretStr("secreto-de-prueba"))
     orden = {"status": "COMPLETED", "amount": None, "currency": "USD", "urls": []}
 
     def urlopen(peticion, timeout):
@@ -142,10 +182,21 @@ def paypal_simulado(monkeypatch):
         if peticion.full_url.endswith("/v1/oauth2/token"):
             datos = {"access_token": "t"}
         else:
-            datos = {"status": orden["status"], "purchase_units": [{"payments": {"captures": [{
-                "status": "COMPLETED",
-                "amount": {"currency_code": orden["currency"], "value": orden["amount"]},
-            }]}}]}
+            datos = {
+                "status": orden["status"],
+                "purchase_units": [
+                    {
+                        "payments": {
+                            "captures": [
+                                {
+                                    "status": "COMPLETED",
+                                    "amount": {"currency_code": orden["currency"], "value": orden["amount"]},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            }
         return io.BytesIO(json.dumps(datos).encode())
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)

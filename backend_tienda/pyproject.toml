@@ -3,15 +3,15 @@ name = "rosaline-backend"
 version = "1.0.0"
 description = "API REST de la tienda online Rosaline Bakery"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "bcrypt>=5.1.0",
     "fastapi>=0.168.5",
     "psycopg[binary]>=3.3.11",
+    "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",
     "pyjwt>=2.15.1",
-    "python-dotenv>=1.2.4",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]
@@ -19,6 +19,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.18.2",
+    "import-linter>=2.18",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
@@ -37,11 +39,48 @@ pythonpath = ["."]
 addopts = "--strict-markers --tb=short"
 
 [tool.ruff]
-target-version = "py311"
-line-length = 120
+target-version = "py312"
+line-length = 110
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["A", "ARG", "B", "C4", "DTZ", "E", "F", "I", "LOG", "N", "PERF", "PIE", "PT", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
+
+# N818 pide el sufijo inglés «Error»; aquí los nombres van en español
+ignore = ["N818"]
 
 [tool.ruff.lint.per-file-ignores]
-"alembic/env.py" = ["E402"]
+"app/pagos/paypal.py" = ["S310"]
+"app/seed.py" = ["S105", "T201"]
+"app/crear_superadmin.py" = ["T201"]
+"tests/*" = ["ARG", "S"]
+"gunicorn.conf.py" = ["S108"]
+
+[tool.mypy]
+strict = true
+files = ["app"]
+plugins = ["pydantic.mypy"]
+
+[tool.importlinter]
+root_package = "app"
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Cada dominio solo conoce a los que tiene debajo"
+type = "layers"
+layers = [
+    "main",
+    "seed | crear_superadmin | auditoria.contexto",
+    "modelos | bajas",
+    "auditoria.rutas",
+    "auditoria.consultas",
+    "auditoria.modelos",
+    "pagos",
+    "pedidos",
+    "carritos",
+    "catalogo",
+    "clientes",
+    "usuarios",
+    "nucleo",
+]
+containers = ["app"]

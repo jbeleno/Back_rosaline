@@ -12,19 +12,21 @@ from getpass import getpass
 
 from sqlalchemy.orm import Session
 
-from . import crud, schemas
-from .auth import hash_password
-from .database import SessionLocal
+from .modelos import Usuario
+from .nucleo.base_datos import SessionLocal
+from .usuarios import claves, consultas, cuentas
+from .usuarios.esquemas import UsuarioCreate
+from .usuarios.modelos import Rol
 
 
-def crear_superadmin(db: Session, correo: str, contraseña: str):
-    datos = schemas.UsuarioCreate(correo=correo, contraseña=contraseña)
-    usuario = crud.get_usuario_por_correo(db, datos.correo)
+def crear_superadmin(db: Session, correo: str, contraseña: str) -> Usuario:
+    datos = UsuarioCreate(correo=correo, contraseña=contraseña)
+    usuario = consultas.por_correo(db, datos.correo)
     if usuario is None:
-        usuario = crud.crear_usuario(db, datos, rol="super_admin")
+        usuario, _ = cuentas.crear(db, datos.correo, datos.contraseña)
     else:
-        usuario.rol = "super_admin"
-        usuario.contraseña = hash_password(datos.contraseña)
+        usuario.contraseña = claves.cifrar(datos.contraseña)
+    usuario.rol = Rol.super_admin
     usuario.email_verificado = "S"
     usuario.token_confirmacion = None
     usuario.token_confirmacion_expira = None
@@ -32,7 +34,7 @@ def crear_superadmin(db: Session, correo: str, contraseña: str):
     return usuario
 
 
-def main():
+def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("Uso: python -m app.crear_superadmin correo@dominio.com")
     contraseña = os.getenv("SUPERADMIN_PASSWORD") or getpass("Contraseña (mínimo 8 caracteres): ")

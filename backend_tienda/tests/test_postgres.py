@@ -14,8 +14,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-from app import crud, schemas
-from app.main import app, get_db
+from app.main import app
+from app.nucleo.base_datos import get_db
+from app.usuarios import consultas, cuentas
+from tests.conftest import crear_cuenta
 
 URL = os.getenv("TEST_POSTGRES_URL")
 RAIZ = Path(__file__).resolve().parents[1]
@@ -37,7 +39,7 @@ def sesiones():
     alembic("upgrade", "head")
     engine = create_engine(URL)
     try:
-        yield sessionmaker(bind=engine, autoflush=False)
+        yield sessionmaker(bind=engine)
     finally:
         engine.dispose()
         alembic("downgrade", "base")
@@ -53,12 +55,7 @@ def test_la_auditoria_guarda_quien_hizo_cada_cambio(sesiones):
             yield db
 
     with sesiones() as db:
-        admin = crud.crear_usuario(
-            db, schemas.UsuarioCreate(correo="admin@example.com", contraseña="password123"), rol="admin"
-        )
-        admin.email_verificado = "S"
-        db.commit()
-        admin_id = admin.id_usuario
+        admin_id = crear_cuenta(db, "admin@example.com", "admin").id_usuario
 
     app.dependency_overrides[get_db] = get_db_postgres
     try:
@@ -71,18 +68,25 @@ def test_la_auditoria_guarda_quien_hizo_cada_cambio(sesiones):
         for nombre in ("Oreo", "Avena"):
             client.post(
                 "/productos/",
-                json={"id_categoria": categoria["id_categoria"], "nombre": nombre, "descripcion": "d",
-                      "cantidad": 1, "precio": 1},
+                json={
+                    "id_categoria": categoria["id_categoria"],
+                    "nombre": nombre,
+                    "descripcion": "d",
+                    "cantidad": 1,
+                    "precio": 1,
+                },
                 headers=headers,
             )
     finally:
         app.dependency_overrides.clear()
 
     with sesiones() as db:
-        filas = db.execute(text(
-            "SELECT tabla_nombre, registro_id, usuario_id, endpoint FROM audit_log "
-            "WHERE tabla_nombre IN ('categorias', 'productos') ORDER BY id_audit"
-        )).all()
+        filas = db.execute(
+            text(
+                "SELECT tabla_nombre, registro_id, usuario_id, endpoint FROM audit_log "
+                "WHERE tabla_nombre IN ('categorias', 'productos') ORDER BY id_audit"
+            )
+        ).all()
 
     assert [tuple(f) for f in filas] == [
         ("categorias", 1, admin_id, "POST /categorias/"),
@@ -94,22 +98,24 @@ def test_la_auditoria_guarda_quien_hizo_cada_cambio(sesiones):
 def test_audit_log_no_guarda_contrasenas_ni_pines(sesiones):
     def con_secretos():
         with sesiones() as db:
-            return db.execute(text(
-                "SELECT count(*) FROM audit_log WHERE concat(datos_anteriores, datos_nuevos, cambios) "
-                "~ '\"(contraseña|token_confirmacion|token_reset)\"'"
-            )).scalar()
+            return db.execute(
+                text(
+                    "SELECT count(*) FROM audit_log WHERE concat(datos_anteriores, datos_nuevos, cambios) "
+                    "~ '\"(contraseña|token_confirmacion|token_reset)\"'"
+                )
+            ).scalar()
 
     alembic("downgrade", "d4e5f6a7b8c9")
     with sesiones() as db:
-        crud.crear_usuario(db, schemas.UsuarioCreate(correo="antes@example.com", contraseña="password123"))
+        cuentas.crear(db, "antes@example.com", "password123")
     assert con_secretos() == 1
 
     alembic("upgrade", "head")
     assert con_secretos() == 0
 
     with sesiones() as db:
-        usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo="ya@example.com", contraseña="password123"))
-        crud.generar_pin_recuperacion(db, usuario.correo)
+        usuario, _ = cuentas.crear(db, "ya@example.com", "password123")
+        cuentas.pedir_recuperacion(db, usuario.correo)
     assert con_secretos() == 0
 
 
@@ -123,9 +129,7 @@ def test_los_intentos_de_acceso_no_llenan_la_auditoria(sesiones):
             return db.execute(text("SELECT count(*) FROM audit_log WHERE tabla_nombre = 'usuarios'")).scalar()
 
     with sesiones() as db:
-        usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo="ana@example.com", contraseña="password123"))
-        usuario.email_verificado = "S"
-        db.commit()
+        crear_cuenta(db, "ana@example.com")
     antes = filas()
 
     app.dependency_overrides[get_db] = get_db_postgres
@@ -138,6 +142,6 @@ def test_los_intentos_de_acceso_no_llenan_la_auditoria(sesiones):
     assert filas() == antes
 
     with sesiones() as db:
-        usuario = crud.get_usuario_por_correo(db, "ana@example.com")
-        crud.cambiar_contraseña_usuario(db, usuario.id_usuario, "password123", "otra-password-123")
+        usuario = consultas.por_correo(db, "ana@example.com")
+        cuentas.cambiar_contraseña(db, usuario.id_usuario, "password123", "otra-password-123")
     assert filas() == antes + 1

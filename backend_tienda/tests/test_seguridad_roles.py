@@ -1,6 +1,6 @@
 import pytest
 
-from app import models
+from app import modelos
 from app.crear_superadmin import crear_superadmin
 from tests.conftest import cabeceras, crear_cuenta
 
@@ -13,7 +13,7 @@ def test_el_registro_publico_siempre_crea_clientes(client, db_session, rol):
 
     assert response.status_code == 201
     assert response.json()["rol"] == "cliente"
-    assert db_session.query(models.Usuario).one().rol == "cliente"
+    assert db_session.query(modelos.Usuario).one().rol == "cliente"
 
 
 @pytest.mark.parametrize("quien", ["propio", "de-un-cliente"])
