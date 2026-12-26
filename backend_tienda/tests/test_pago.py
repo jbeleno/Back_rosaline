@@ -92,6 +92,8 @@ def test_un_cobro_dudoso_lo_revisa_la_tienda(
     assert (pedido["estado"], pedido["pagado"], pedido["reserva_expira"]) == ("pendiente", False, None)
     assert capturar(cliente, codigo).json()["motivo"] == "en_revision"
     assert admin.navegador.get("/admin/tablero").json()["por_revisar"] == 1
+    listado = admin.navegador.get("/admin/pedidos").json()["datos"]
+    assert [pedido["por_revisar"] for pedido in listado] == [True]
 
     ruta = f"/admin/pedidos/{codigo}/estado"
     assert admin.navegador.put(ruta, json={"estado": "confirmado"}).json()["pagado"] is True

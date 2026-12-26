@@ -4001,6 +4001,10 @@
             ],
             "title": "Nota"
           },
+          "por_revisar": {
+            "type": "boolean",
+            "title": "Por Revisar"
+          },
           "por_devolver": {
             "type": "boolean",
             "title": "Por Devolver"
@@ -4024,6 +4028,7 @@
           "telefono",
           "direccion",
           "nota",
+          "por_revisar",
           "por_devolver"
         ],
         "title": "PedidoDeTienda"

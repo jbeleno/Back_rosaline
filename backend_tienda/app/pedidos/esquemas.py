@@ -73,6 +73,7 @@ class PedidoDeTienda(PedidoEnLista):
     telefono: str | None
     direccion: str | None
     nota: str | None
+    por_revisar: bool
     por_devolver: bool
 
 

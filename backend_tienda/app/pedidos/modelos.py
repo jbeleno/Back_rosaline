@@ -94,6 +94,13 @@ class Pedido(Base):
         return any(pago.estado == EstadoPago.cobrado for pago in self.pagos)
 
     @property
+    def por_revisar(self) -> bool:
+        """PayPal retuvo el pago, o no cuadra: alguien de la tienda tiene que mirarlo."""
+        return self.estado == EstadoPedido.pendiente and any(
+            pago.estado == EstadoPago.en_revision for pago in self.pagos
+        )
+
+    @property
     def por_devolver(self) -> bool:
         """Se canceló y PayPal cobró, o puede haber cobrado: la devolución se hace a mano."""
         return self.estado == EstadoPedido.cancelado and any(
