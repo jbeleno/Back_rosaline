@@ -52,6 +52,14 @@ def cancelar(db: Session, pedido: Pedido, id_usuario: int | None = None, nota: s
     anotar(db, pedido, EstadoPedido.cancelado, id_usuario, nota)
 
 
+def apuntar_devolucion(pedido: Pedido) -> None:
+    if not pedido.por_devolver:
+        raise Conflicto("Este pedido no tiene nada que devolver")
+    for pago in pedido.pagos:
+        if pago.estado in (EstadoPago.cobrado, EstadoPago.en_revision):
+            pago.estado, pago.actualizado = EstadoPago.devuelto, ahora()
+
+
 def _entregar(db: Session, pedido: Pedido, id_usuario: int, nota: str | None) -> None:
     if not pedido.pagado:
         metodo = MetodoPago(pedido.metodo_pago)

@@ -14,9 +14,13 @@ MESES = (
 type Correo = tuple[str, str, list[str]]
 
 
+def _hora(hora: time) -> str:
+    return f"{hora.hour % 12 or 12}:{hora:%M} {'a. m.' if hora.hour < 12 else 'p. m.'}"
+
+
 def _cuando(fecha: date, desde: time, hasta: time) -> str:
     dia = f"{SEMANA[fecha.weekday()]} {fecha.day} de {MESES[fecha.month - 1]}"
-    return f"{dia}, de {desde:%H:%M} a {hasta:%H:%M}"
+    return f"{dia}, de {_hora(desde)} a {_hora(hasta)}"
 
 
 def _noticia(pedido: Pedido) -> tuple[str, str] | None:

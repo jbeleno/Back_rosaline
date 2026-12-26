@@ -10,10 +10,8 @@ from sqlalchemy.orm import Session
 
 from ..agenda.modelos import Cierre
 from ..nucleo.ajustes import ajustes
-from ..nucleo.reloj import hoy_en_la_tienda
-from ..pagos.modelos import EstadoPago, Pago
-from .consultas import CERRADOS
-from .modelos import EstadoPedido, Pedido
+from .consultas import CERRADOS, que_pide
+from .modelos import Atencion, EstadoPedido, Pedido
 
 SIN_HACER = (EstadoPedido.confirmado, EstadoPedido.en_preparacion)
 
@@ -35,14 +33,12 @@ def del_dia(db: Session, fecha: date) -> dict[str, Any]:
         "hornear": _hornear(pedidos),
         "por_cobrar": sum(por_cobrar, Decimal(0)),
         "moneda": ajustes().moneda,
-        "atrasados": db.scalar(
-            select(func.count()).where(
-                Pedido.entrega_fecha < hoy_en_la_tienda(),
-                Pedido.estado.not_in((*CERRADOS, EstadoPedido.pendiente)),
-            )
-        ),
-        "por_revisar": db.scalar(select(func.count()).where(Pago.estado == EstadoPago.en_revision)),
+        **{str(cual): _cuantos(db, cual) for cual in Atencion},
     }
+
+
+def _cuantos(db: Session, atencion: Atencion) -> int:
+    return db.scalar(select(func.count()).select_from(Pedido).where(que_pide(atencion))) or 0
 
 
 def _hornear(pedidos: Any) -> list[dict[str, Any]]:

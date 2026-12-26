@@ -1138,6 +1138,22 @@
             }
           },
           {
+            "name": "atencion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Atencion"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Atencion"
+            }
+          },
+          {
             "name": "buscar",
             "in": "query",
             "required": false,
@@ -1239,6 +1255,54 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/pedidos/{codigo}/devolucion": {
+      "post": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Apuntar que ya se devolvió el dinero",
+        "description": "La devolución se hace en PayPal; esto solo quita el aviso.",
+        "operationId": "pedidos_rutas_admin_devolver",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2459,6 +2523,16 @@
           "rol"
         ],
         "title": "Acceso"
+      },
+      "Atencion": {
+        "type": "string",
+        "enum": [
+          "atrasados",
+          "por_revisar",
+          "por_devolver"
+        ],
+        "title": "Atencion",
+        "description": "Lo que necesita que alguien de la tienda haga algo."
       },
       "AuditLog": {
         "properties": {
@@ -4345,6 +4419,11 @@
             "type": "integer",
             "title": "Por Revisar",
             "description": "Pagos retenidos o que no cuadran"
+          },
+          "por_devolver": {
+            "type": "integer",
+            "title": "Por Devolver",
+            "description": "Cancelados que PayPal cobró"
           }
         },
         "type": "object",
@@ -4356,7 +4435,8 @@
           "por_cobrar",
           "moneda",
           "atrasados",
-          "por_revisar"
+          "por_revisar",
+          "por_devolver"
         ],
         "title": "Tablero"
       },

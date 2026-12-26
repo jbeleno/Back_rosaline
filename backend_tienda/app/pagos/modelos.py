@@ -21,6 +21,8 @@ class EstadoPago(StrEnum):
     """PayPal lo retiene, o hay que mirarlo a mano."""
     cobrado = "cobrado"
     anulado = "anulado"
+    devuelto = "devuelto"
+    """La tienda devolvió el dinero en PayPal y lo ha apuntado."""
 
 
 class Pago(Base):

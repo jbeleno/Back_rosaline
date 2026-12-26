@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Query
+from sqlalchemy.orm import Session
 
 from ..nucleo.base_datos import Sesion
 from ..nucleo.paginacion import Listado, Pagina
@@ -9,7 +10,7 @@ from ..nucleo.reloj import hoy_en_la_tienda
 from ..usuarios.identidad import Admin
 from . import consultas, correos, estados, tablero
 from .esquemas import Contacto, NuevoEstado, Pedido, PedidoDeTienda, Tablero
-from .modelos import EstadoPedido
+from .modelos import Atencion, EstadoPedido
 
 rutas = APIRouter(prefix="/admin", tags=["Administración: pedidos"])
 
@@ -26,11 +27,12 @@ def listar(
     pagina: Pagina,
     estado: EstadoPedido | None = None,
     entrega: date | None = None,
+    atencion: Atencion | None = None,
     buscar: Annotated[
         str | None, Query(max_length=100, description="Código, nombre, correo o teléfono")
     ] = None,
 ) -> dict[str, Any]:
-    return consultas.listar(db, pagina, estado, buscar, entrega)
+    return consultas.listar(db, pagina, estado, buscar, entrega, atencion)
 
 
 @rutas.put("/pedidos/{codigo}/estado", summary="Cambiar el estado de un pedido")
@@ -43,6 +45,18 @@ def cambiar_estado(
     db.commit()
     if mensaje := correos.de_estado(pedido):
         despues.add_task(correos.enviar, mensaje)
+    return _completo(db, codigo)
+
+
+@rutas.post("/pedidos/{codigo}/devolucion", summary="Apuntar que ya se devolvió el dinero")
+def devolver(codigo: str, _: Admin, db: Sesion) -> Pedido:
+    """La devolución se hace en PayPal; esto solo quita el aviso."""
+    estados.apuntar_devolucion(consultas.bloquear(db, codigo))
+    db.commit()
+    return _completo(db, codigo)
+
+
+def _completo(db: Session, codigo: str) -> Pedido:
     completo = consultas.por_codigo(db, codigo)
     respuesta = Pedido.model_validate(completo)
     respuesta.contacto = Contacto.model_validate(completo)

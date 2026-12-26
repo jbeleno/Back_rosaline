@@ -228,7 +228,7 @@ def _pagos() -> None:
         sa.UniqueConstraint("captura", name="uq_pagos_captura"),
         sa.CheckConstraint("metodo IN ('paypal', 'efectivo', 'tarjeta')", name="check_pago_metodo"),
         sa.CheckConstraint(
-            "estado IN ('creado', 'en_revision', 'cobrado', 'anulado')", name="check_pago_estado"
+            "estado IN ('creado', 'en_revision', 'cobrado', 'anulado', 'devuelto')", name="check_pago_estado"
         ),
         sa.CheckConstraint("monto >= 0", name="check_pago_monto"),
     )

@@ -1,11 +1,16 @@
 """Lo que hace la tienda con un pedido, y su tablero del día."""
 
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.catalogo.modelos import Producto
+from app.nucleo.reloj import hoy_en_la_tienda
 from app.pedidos.estados import SIGUIENTES
+from app.pedidos.modelos import Pedido
 
 from .datos import Mensaje, Persona, comprar, quedan
 from .paypal_falso import PayPalFalso
@@ -59,6 +64,30 @@ def test_cancelar_desde_la_tienda_devuelve_existencias_y_señala_lo_cobrado(
     pedido = pasar(admin, codigo, "cancelado").json()
     assert (pedido["estado"], pedido["por_devolver"]) == ("cancelado", True)
     assert quedan(db, galleta) == 5
+
+    def avisos() -> tuple[int, int]:
+        listado = admin.navegador.get("/admin/pedidos", params={"atencion": "por_devolver"}).json()
+        return listado["total"], admin.navegador.get("/admin/tablero").json()["por_devolver"]
+
+    assert avisos() == (1, 1)
+    ruta = f"/admin/pedidos/{codigo}/devolucion"
+    assert admin.navegador.post(ruta).json()["por_devolver"] is False
+    assert avisos() == (0, 0)
+    assert admin.navegador.post(ruta).status_code == 409
+
+
+def test_los_atrasados_se_cuentan_y_se_listan_igual(
+    admin: Persona, cliente: TestClient, galleta: Producto, db: Session
+) -> None:
+    ayer = hoy_en_la_tienda() - timedelta(days=1)
+    atrasado, entregado, _ = (comprar(cliente, (galleta, 1))["codigo"] for _ in range(3))
+    for codigo in (atrasado, entregado):
+        db.execute(update(Pedido).where(Pedido.codigo == codigo).values(entrega_fecha=ayer))
+    db.commit()
+    pasar(admin, entregado, "listo", "entregado")
+    listado = admin.navegador.get("/admin/pedidos", params={"atencion": "atrasados"}).json()
+    assert [pedido["codigo"] for pedido in listado["datos"]] == [atrasado]
+    assert admin.navegador.get("/admin/tablero").json()["atrasados"] == 1
 
 
 def test_tablero_del_dia(admin: Persona, cliente: TestClient, galleta: Producto, torta: Producto) -> None:

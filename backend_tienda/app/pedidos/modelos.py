@@ -26,6 +26,14 @@ class Modalidad(StrEnum):
     domicilio = "domicilio"
 
 
+class Atencion(StrEnum):
+    """Lo que necesita que alguien de la tienda haga algo."""
+
+    atrasados = "atrasados"
+    por_revisar = "por_revisar"
+    por_devolver = "por_devolver"
+
+
 class Pedido(Base):
     """El contacto, la dirección y los precios son copias: el pedido no cambia si después cambia el perfil."""
 

@@ -1,16 +1,19 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..clientes import consultas as clientes
 from ..nucleo.errores import NoEncontrado
 from ..nucleo.paginacion import Paginacion
+from ..nucleo.reloj import hoy_en_la_tienda
+from ..pagos.modelos import EstadoPago, MetodoPago, Pago
 from ..usuarios.identidad import Identidad
-from .modelos import EstadoPedido, Pedido
+from .modelos import Atencion, EstadoPedido, Pedido
 
 CERRADOS = (EstadoPedido.entregado, EstadoPedido.cancelado)
+POR_DEVOLVER = (EstadoPago.cobrado, EstadoPago.en_revision)
 NO_EXISTE = "No encontramos ese pedido. Revisa el código."
 
 
@@ -59,10 +62,31 @@ def _recientes() -> Select[Pedido]:
     return select(Pedido).order_by(Pedido.fecha_pedido.desc(), Pedido.id_pedido.desc())
 
 
+def que_pide(atencion: Atencion) -> ColumnElement[bool]:
+    """La condición de cada aviso. El tablero los cuenta y el listado los enseña con la misma."""
+    match atencion:
+        case Atencion.atrasados:
+            abiertos = Pedido.estado.not_in((*CERRADOS, EstadoPedido.pendiente))
+            return and_(Pedido.entrega_fecha < hoy_en_la_tienda(), abiertos)
+        case Atencion.por_revisar:
+            en_revision = Pedido.pagos.any(Pago.estado == EstadoPago.en_revision)
+            return and_(Pedido.estado == EstadoPedido.pendiente, en_revision)
+        case Atencion.por_devolver:
+            cobrado = Pedido.pagos.any(and_(Pago.metodo == MetodoPago.paypal, Pago.estado.in_(POR_DEVOLVER)))
+            return and_(Pedido.estado == EstadoPedido.cancelado, cobrado)
+
+
 def listar(
-    db: Session, pagina: Paginacion, estado: EstadoPedido | None, buscar: str | None, entrega: date | None
+    db: Session,
+    pagina: Paginacion,
+    estado: EstadoPedido | None,
+    buscar: str | None,
+    entrega: date | None,
+    atencion: Atencion | None,
 ) -> dict[str, Any]:
     consulta = _recientes()
+    if atencion:
+        consulta = consulta.where(que_pide(atencion))
     if estado:
         consulta = consulta.where(Pedido.estado == estado)
     if entrega:

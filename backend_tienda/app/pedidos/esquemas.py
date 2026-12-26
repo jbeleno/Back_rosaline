@@ -132,6 +132,7 @@ class Tablero(BaseModel):
     moneda: str
     atrasados: int = Field(description="Pedidos de días anteriores sin entregar")
     por_revisar: int = Field(description="Pagos retenidos o que no cuadran")
+    por_devolver: int = Field(description="Cancelados que PayPal cobró")
 
 
 class Tienda(BaseModel):
