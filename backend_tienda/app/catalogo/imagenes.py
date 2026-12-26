@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from ..nucleo.ajustes import ajustes
 from ..nucleo.errores import ErrorDeNegocio
@@ -19,7 +19,7 @@ CALIDAD = 80
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELES = 50_000_000
 DEMASIADO_GRANDE = "La foto es demasiado grande"
-NUESTRA = re.compile(rf"{RUTA}([0-9a-f]{{32}})-\d+\.webp")
+NUESTRA = re.compile(rf"{RUTA}([0-9a-f]{{32}})-\d+\.webp$")
 
 
 def _carpeta() -> Path:
@@ -36,7 +36,9 @@ def _abrir(contenido: bytes) -> Image.Image:
         return ImageOps.exif_transpose(imagen).convert("RGB")
     except Image.DecompressionBombError as error:
         raise ErrorDeNegocio(DEMASIADO_GRANDE) from error
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as error:
+    except ErrorDeNegocio:
+        raise
+    except Exception as error:  # Una foto estropeada puede romper Pillow de cualquier manera
         raise ErrorDeNegocio("Sube una foto JPG, PNG o WebP") from error
 
 
@@ -52,8 +54,12 @@ def guardar(contenido: bytes) -> tuple[str, list[int]]:
     return f"{RUTA}{nombre}-{anchos[-1]}.webp", anchos
 
 
-def borrar(url: str | None) -> None:
-    """Solo si la guardó `guardar`: la dirección también se puede escribir a mano."""
-    if url and (nuestra := NUESTRA.fullmatch(url)):
-        for fichero in _carpeta().glob(f"{nuestra[1]}-*.webp"):
-            fichero.unlink(missing_ok=True)
+def nombre_de(url: str | None) -> str | None:
+    """El de sus ficheros, si la guardó `guardar`: la dirección también se puede escribir a mano."""
+    nuestra = NUESTRA.search(url or "")
+    return nuestra[1] if nuestra else None
+
+
+def borrar(nombre: str) -> None:
+    for fichero in _carpeta().glob(f"{nombre}-*.webp"):
+        fichero.unlink(missing_ok=True)

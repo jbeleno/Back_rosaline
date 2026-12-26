@@ -146,6 +146,16 @@ def test_lo_que_no_es_una_foto_se_rechaza(admin: Persona, galleta: Producto, con
     assert admin.navegador.put(ruta, files={"foto": ("foto.jpg", contenido)}).status_code == 400
 
 
+def test_una_foto_con_los_metadatos_estropeados_se_rechaza(admin: Persona, galleta: Producto) -> None:
+    # Girada, y con una resolución que es un texto: Pillow falla con un TypeError al recolocarla
+    girada, resolucion = "0112 0003 00000001 00060000", "011a 0002 00000004 61626300"
+    exif = b"Exif\0\0MM" + bytes.fromhex(f"002a 00000008 0002 {girada} {resolucion} 00000000")
+    salida = BytesIO()
+    Image.new("RGB", (40, 30)).save(salida, "JPEG", exif=exif)
+    ruta = f"/admin/productos/{galleta.id_producto}/imagen"
+    assert admin.navegador.put(ruta, files={"foto": salida.getvalue()}).status_code == 400
+
+
 def test_una_foto_enorme_se_rechaza(
     admin: Persona, galleta: Producto, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -175,11 +185,15 @@ def test_una_direccion_con_comodines_no_borra_fotos_de_otros(
     assert cliente.get(ajena["imagen_url"]).status_code == 200
 
 
+@pytest.mark.parametrize("como", ["{}", "https://api.rosaline.example{}", "otro ancho"])
 def test_borrar_un_producto_no_se_lleva_la_foto_que_otro_enseña(
-    admin: Persona, cliente: TestClient, categoria: Categoria, galleta: Producto, torta: Producto
+    admin: Persona, cliente: TestClient, categoria: Categoria, galleta: Producto, torta: Producto, como: str
 ) -> None:
     foto_ = admin.navegador.put(f"/admin/productos/{torta.id_producto}/imagen", files={"foto": foto()}).json()
-    misma = cuerpo(categoria) | {"imagen_url": foto_["imagen_url"]}
+    otra = foto_["imagen_url"].replace("-600", "-320")
+    misma = cuerpo(categoria) | {
+        "imagen_url": otra if como == "otro ancho" else como.format(foto_["imagen_url"])
+    }
     admin.navegador.put(f"/admin/productos/{galleta.id_producto}", json=misma)
     assert admin.navegador.delete(f"/admin/productos/{torta.id_producto}").status_code == 204
     assert cliente.get(foto_["imagen_url"]).status_code == 200

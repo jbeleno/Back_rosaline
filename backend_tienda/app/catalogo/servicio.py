@@ -26,8 +26,9 @@ def _borrar(db: Session, registro: Base, en_uso: str) -> None:
 
 def _soltar_foto(db: Session, url: str | None) -> None:
     """Borra sus ficheros, si ningún otro producto la enseña."""
-    if url and not db.scalar(select(exists().where(Producto.imagen_url == url))):
-        imagenes.borrar(url)
+    nombre = imagenes.nombre_de(url)
+    if nombre and not db.scalar(select(exists().where(Producto.imagen_url.contains(nombre)))):
+        imagenes.borrar(nombre)
 
 
 def guardar_categoria(db: Session, datos: DatosCategoria, id_categoria: int | None = None) -> Categoria:
