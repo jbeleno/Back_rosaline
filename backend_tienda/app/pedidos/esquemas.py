@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..carritos.esquemas import Linea
+from ..nucleo.mensajes import DatoIncorrecto
 from ..nucleo.tipos import Correo, Dinero, Indicaciones, Opcional, Telefono, linea, parrafo
 from ..pagos.modelos import MetodoPago
 from .modelos import EstadoPedido, Modalidad
@@ -34,10 +35,10 @@ class Compra(BaseModel):
     @model_validator(mode="after")
     def _coherente(self) -> Self:
         if self.modalidad == Modalidad.domicilio and not self.direccion:
-            raise ValueError("Falta la dirección de entrega")
+            raise DatoIncorrecto("Falta la dirección de entrega")
         productos = [linea.id_producto for linea in self.lineas]
         if len(set(productos)) != len(productos):
-            raise ValueError("Hay un producto repetido")
+            raise DatoIncorrecto("Hay un producto repetido")
         return self
 
 

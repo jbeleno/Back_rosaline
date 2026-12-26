@@ -156,6 +156,15 @@ def test_una_foto_con_los_metadatos_estropeados_se_rechaza(admin: Persona, galle
     assert admin.navegador.put(ruta, files={"foto": salida.getvalue()}).status_code == 400
 
 
+def test_un_texto_en_vez_de_una_foto_se_dice_en_español(admin: Persona, galleta: Producto) -> None:
+    ruta = f"/admin/productos/{galleta.id_producto}/imagen"
+    respuesta = admin.navegador.put(ruta, data={"foto": "hola"})
+    assert (respuesta.status_code, respuesta.json()["errores"][0]["mensaje"]) == (
+        422,
+        "Este dato no es válido",
+    )
+
+
 def test_una_foto_enorme_se_rechaza(
     admin: Persona, galleta: Producto, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -17,13 +17,18 @@ MENSAJES = {
 }
 
 
+class DatoIncorrecto(ValueError):
+    """El de un esquema de la tienda: ya está escrito para quien rellena el formulario."""
+
+
 def en_palabras(fallo: Mapping[str, Any]) -> str:
     contexto = fallo.get("ctx", {})
     if fallo["type"] == "string_too_short":
         minimo = contexto["min_length"]
         return f"Al menos, {minimo} caracteres" if minimo > 1 else MENSAJES["missing"]
     if fallo["type"] == "value_error":
-        # Los que escribe la tienda llegan tal cual; el otro es el del correo
         propio = contexto.get("error")
-        return str(propio) if propio else "Ese correo no es válido"
+        if isinstance(propio, DatoIncorrecto):
+            return str(propio)
+        return NO_VALE if propio else "Ese correo no es válido"
     return MENSAJES.get(fallo["type"], NO_VALE).format(**contexto)
