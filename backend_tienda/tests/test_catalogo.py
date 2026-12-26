@@ -47,7 +47,7 @@ def test_el_precio_sale_como_numero_y_el_catalogo_se_guarda_un_rato(
 ) -> None:
     respuesta = cliente.get(f"/productos/{galleta.id_producto}")
     assert respuesta.json()["precio"] == 3.5
-    assert respuesta.headers["cache-control"].startswith("public, max-age=30")
+    assert respuesta.headers["cache-control"] == "public, max-age=30"
 
 
 def test_la_administracion_ve_todo(

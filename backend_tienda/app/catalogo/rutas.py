@@ -12,7 +12,7 @@ from .esquemas import Categoria, Producto
 rutas = APIRouter(tags=["Catálogo"])
 
 # Un pedido comprueba precio y existencias en el servidor: medio minuto de retraso no vende de más
-CACHE = "public, max-age=30, stale-while-revalidate=300"
+CACHE = "public, max-age=30"
 
 
 @rutas.get("/categorias", summary="Categorías a la venta", response_model=list[Categoria])
