@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from ..nucleo.base_datos import Sesion
 from ..nucleo.errores import SinPermiso
 from . import tokens
-from .modelos import ADMINISTRACION, Rol, Usuario
+from .modelos import ADMINISTRACION, Usuario
 
 portador = HTTPBearer(auto_error=False, description="El token que devuelve `/login`")
 Credenciales = Annotated[HTTPAuthorizationCredentials | None, Depends(portador)]
@@ -24,10 +24,6 @@ class Identidad:
     @property
     def es_admin(self) -> bool:
         return self.rol in ADMINISTRACION
-
-    @property
-    def es_super_admin(self) -> bool:
-        return self.rol == Rol.super_admin
 
 
 def quizas_alguien(db: Sesion, credenciales: Credenciales) -> Identidad | None:

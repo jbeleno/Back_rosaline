@@ -1,7 +1,9 @@
 """Alta, acceso y contraseña de una cuenta."""
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..nucleo.base_datos import de_uno_en_uno
 from ..nucleo.errores import ErrorDeNegocio, SinIdentificar, SinPermiso
 from ..nucleo.reloj import ahora
 from . import claves, consultas, correos, intentos, pines
@@ -88,9 +90,15 @@ def _poner_contraseña(usuario: Usuario, contraseña: str) -> None:
     usuario.sesiones_desde = ahora()
 
 
+def _exigir_super_admin(db: Session, quien: Identidad, mensaje: str) -> None:
+    """De uno en uno: si dos se quitan el rol a la vez, la tienda se queda sin ninguno."""
+    de_uno_en_uno(db, "super_admin")
+    if db.scalar(select(Usuario.rol).where(Usuario.id_usuario == quien.id_usuario)) != Rol.super_admin:
+        raise SinPermiso(mensaje)
+
+
 def cambiar_rol(db: Session, id_usuario: int, rol: Rol, quien: Identidad) -> Usuario:
-    if not quien.es_super_admin:
-        raise SinPermiso("Solo un super administrador puede cambiar roles")
+    _exigir_super_admin(db, quien, "Solo un super administrador puede cambiar roles")
     if id_usuario == quien.id_usuario:
         raise SinPermiso("No puedes cambiar tu propio rol")
     usuario = consultas.obtener(db, id_usuario)
@@ -104,7 +112,7 @@ def borrar(db: Session, id_usuario: int, quien: Identidad) -> None:
     if id_usuario == quien.id_usuario:
         raise SinPermiso("No puedes eliminar tu propia cuenta")
     usuario = consultas.obtener(db, id_usuario)
-    if usuario.rol in ADMINISTRACION and not quien.es_super_admin:
-        raise SinPermiso("Solo un super administrador puede eliminar a otro administrador")
+    if usuario.rol in ADMINISTRACION:
+        _exigir_super_admin(db, quien, "Solo un super administrador puede eliminar a otro administrador")
     db.delete(usuario)
     db.commit()

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.catalogo.modelos import Categoria, Producto
@@ -21,8 +21,9 @@ from app.pagos.pasarela import PasarelaNoDisponible
 from app.pagos.paypal import PayPal
 from app.pedidos.liberador import liberar_vencidas
 from app.pedidos.modelos import Pedido
+from app.usuarios.modelos import Rol, Usuario
 
-from .datos import Persona, compra, producto, quedan
+from .datos import Persona, compra, persona, producto, quedan
 from .paypal_falso import PayPalFalso
 from .test_pago import por_pagar
 from .test_reservas import vencer
@@ -270,3 +271,19 @@ def test_si_paypal_no_contesta_no_se_hace_cola_para_comprobarlo(paypal: PayPalFa
     assert paypal.peticiones == ["POST /v1/oauth2/token"]
     paypal.caido = False
     assert consultar() == "no_existe"
+
+
+@pytest.mark.parametrize("ronda", range(5))
+@pytest.mark.parametrize(("quitar", "hecho"), [("rol", 200), ("cuenta", 204)])
+def test_dos_super_admin_no_se_quitan_a_la_vez(db: Session, quitar: str, hecho: int, ronda: int) -> None:
+    una, otra = (persona(db, f"super{n}@ejemplo.com", rol="super_admin") for n in range(2))
+
+    def quitarle(quien: Persona, a: Persona) -> int:
+        ruta = f"/admin/usuarios/{a.id_usuario}"
+        if quitar == "cuenta":
+            return quien.navegador.delete(ruta).status_code
+        return quien.navegador.put(f"{ruta}/rol", json={"rol": "cliente"}).status_code
+
+    codigos = a_la_vez(lambda: quitarle(una, otra), lambda: quitarle(otra, una))
+    assert sorted(codigos) == [hecho, 403]
+    assert db.scalar(select(func.count()).where(Usuario.rol == Rol.super_admin)) == 1
