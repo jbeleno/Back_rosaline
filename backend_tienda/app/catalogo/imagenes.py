@@ -36,7 +36,7 @@ def _abrir(contenido: bytes) -> Image.Image:
         return ImageOps.exif_transpose(imagen).convert("RGB")
     except Image.DecompressionBombError as error:
         raise ErrorDeNegocio(DEMASIADO_GRANDE) from error
-    except (UnidentifiedImageError, OSError, SyntaxError) as error:
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as error:
         raise ErrorDeNegocio("Sube una foto JPG, PNG o WebP") from error
 
 

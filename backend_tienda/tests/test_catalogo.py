@@ -137,7 +137,10 @@ def test_subir_una_foto(admin: Persona, cliente: TestClient, galleta: Producto) 
     assert cliente.get(primera["imagen_url"]).status_code == 404
 
 
-@pytest.mark.parametrize("contenido", [b"", b"<svg onload=alert(1)>", foto()[:200]])
+CABECERA_CORTA = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x04IHDR" + b"\x00" * 8
+
+
+@pytest.mark.parametrize("contenido", [b"", b"<svg onload=alert(1)>", foto()[:200], CABECERA_CORTA])
 def test_lo_que_no_es_una_foto_se_rechaza(admin: Persona, galleta: Producto, contenido: bytes) -> None:
     ruta = f"/admin/productos/{galleta.id_producto}/imagen"
     assert admin.navegador.put(ruta, files={"foto": ("foto.jpg", contenido)}).status_code == 400
@@ -170,6 +173,18 @@ def test_una_direccion_con_comodines_no_borra_fotos_de_otros(
     assert admin.navegador.put(ruta, json=cuerpo(categoria) | comodin).status_code == 200
     admin.navegador.put(ruta, json=cuerpo(categoria) | {"imagen_url": None})
     assert cliente.get(ajena["imagen_url"]).status_code == 200
+
+
+def test_borrar_un_producto_no_se_lleva_la_foto_que_otro_enseña(
+    admin: Persona, cliente: TestClient, categoria: Categoria, galleta: Producto, torta: Producto
+) -> None:
+    foto_ = admin.navegador.put(f"/admin/productos/{torta.id_producto}/imagen", files={"foto": foto()}).json()
+    misma = cuerpo(categoria) | {"imagen_url": foto_["imagen_url"]}
+    admin.navegador.put(f"/admin/productos/{galleta.id_producto}", json=misma)
+    assert admin.navegador.delete(f"/admin/productos/{torta.id_producto}").status_code == 204
+    assert cliente.get(foto_["imagen_url"]).status_code == 200
+    assert admin.navegador.delete(f"/admin/productos/{galleta.id_producto}").status_code == 204
+    assert cliente.get(foto_["imagen_url"]).status_code == 404
 
 
 def test_quitar_la_foto_borra_los_ficheros(

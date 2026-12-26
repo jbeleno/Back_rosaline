@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from sqlalchemy import update
+from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,12 @@ def _borrar(db: Session, registro: Base, en_uso: str) -> None:
     except IntegrityError as error:
         db.rollback()
         raise Conflicto(en_uso) from error
+
+
+def _soltar_foto(db: Session, url: str | None) -> None:
+    """Borra sus ficheros, si ningún otro producto la enseña."""
+    if url and not db.scalar(select(exists().where(Producto.imagen_url == url))):
+        imagenes.borrar(url)
 
 
 def guardar_categoria(db: Session, datos: DatosCategoria, id_categoria: int | None = None) -> Categoria:
@@ -57,7 +63,7 @@ def actualizar_producto(db: Session, id_producto: int, datos: DatosProducto) -> 
         producto.imagen_anchos = None
     db.commit()
     if producto.imagen_url != anterior:
-        imagenes.borrar(anterior)
+        _soltar_foto(db, anterior)
     return producto
 
 
@@ -84,7 +90,7 @@ def poner_imagen(db: Session, id_producto: int, contenido: bytes) -> Producto:
     anterior = producto.imagen_url
     producto.imagen_url, producto.imagen_anchos = imagenes.guardar(contenido)
     db.commit()
-    imagenes.borrar(anterior)
+    _soltar_foto(db, anterior)
     return producto
 
 
@@ -92,4 +98,4 @@ def borrar_producto(db: Session, id_producto: int) -> None:
     producto = consultas.producto(db, id_producto)
     imagen = producto.imagen_url
     _borrar(db, producto, "Aparece en pedidos: desactívalo para dejar de venderlo")
-    imagenes.borrar(imagen)
+    _soltar_foto(db, imagen)
