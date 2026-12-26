@@ -4,6 +4,8 @@ Datos de ejemplo para probar la tienda en local: `python -m app.seed`.
 Solo escribe en una base sin usuarios, porque crea cuentas con contraseñas públicas.
 """
 
+import os
+
 from sqlalchemy.orm import Session
 
 from . import crud, models, schemas
@@ -13,6 +15,9 @@ ADMIN = ("admin@example.com", "AdminLocal123!")
 CLIENTE = ("usuario.prueba@ejemplo.com", "PasswordSeguro123!")
 
 # El orden fija los ids 1 y 2 que usa el menú del frontend
+# Imagen que sirve el propio frontend en local
+IMAGEN = f"{os.getenv('FRONTEND_URL', 'http://localhost:3000')}/img/logo.png"
+
 CATEGORIAS = {
     "Tradicional": "Galletas y postres de siempre",
     "Saludable": "Opciones con ingredientes integrales",
@@ -21,7 +26,7 @@ PRODUCTOS = [
     ("Tradicional", "Oreo", "Galleta rellena con trozos de galleta Oreo", 3.50),
     ("Tradicional", "Chips de chocolate", "Galleta clásica con chips de chocolate", 3.00),
     ("Tradicional", "Red velvet", "Galleta red velvet con chocolate blanco", 3.75),
-    ("Saludable", "Almendra y coco", "Galleta saludable con harina de almendras y coco", 4.00),
+    ("Saludable", "Galleta saludable con harina de almendras y coco", "Sin harina de trigo", 4.00),
     ("Saludable", "Avena y pasas", "Galleta de avena integral con uvas pasas", 3.25),
 ]
 
@@ -57,6 +62,7 @@ def sembrar(db: Session) -> bool:
     for categoria, nombre, descripcion, precio in PRODUCTOS:
         crud.crear_producto(db, schemas.ProductoCreate(
             id_categoria=ids[categoria], nombre=nombre, descripcion=descripcion, cantidad=100, precio=precio,
+            imagen_url=IMAGEN,
         ))
     return True
 
