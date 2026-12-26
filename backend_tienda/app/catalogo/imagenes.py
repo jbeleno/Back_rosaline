@@ -1,6 +1,7 @@
 """Las fotos de los productos: cuadradas, en WebP y en varios anchos."""
 
 import logging
+import re
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -17,6 +18,8 @@ ANCHOS = (320, 640, 960)
 CALIDAD = 80
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELES = 50_000_000
+DEMASIADO_GRANDE = "La foto es demasiado grande"
+NUESTRA = re.compile(rf"{RUTA}([0-9a-f]{{32}})-\d+\.webp")
 
 
 def _carpeta() -> Path:
@@ -29,8 +32,10 @@ def _abrir(contenido: bytes) -> Image.Image:
     try:
         imagen = Image.open(BytesIO(contenido), formats=["JPEG", "PNG", "WEBP"])
         if imagen.width * imagen.height > MAX_PIXELES:
-            raise ErrorDeNegocio("La foto es demasiado grande")
+            raise ErrorDeNegocio(DEMASIADO_GRANDE)
         return ImageOps.exif_transpose(imagen).convert("RGB")
+    except Image.DecompressionBombError as error:
+        raise ErrorDeNegocio(DEMASIADO_GRANDE) from error
     except (UnidentifiedImageError, OSError, SyntaxError) as error:
         raise ErrorDeNegocio("Sube una foto JPG, PNG o WebP") from error
 
@@ -48,8 +53,7 @@ def guardar(contenido: bytes) -> tuple[str, list[int]]:
 
 
 def borrar(url: str | None) -> None:
-    if not url or not url.startswith(RUTA):
-        return
-    nombre = Path(url).name.rsplit("-", 1)[0]
-    for fichero in _carpeta().glob(f"{nombre}-*.webp"):
-        fichero.unlink(missing_ok=True)
+    """Solo si la guardó `guardar`: la dirección también se puede escribir a mano."""
+    if url and (nuestra := NUESTRA.fullmatch(url)):
+        for fichero in _carpeta().glob(f"{nuestra[1]}-*.webp"):
+            fichero.unlink(missing_ok=True)

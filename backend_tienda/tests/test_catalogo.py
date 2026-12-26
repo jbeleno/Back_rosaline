@@ -153,11 +153,32 @@ def test_una_foto_enorme_se_rechaza(
     assert "10 MB" in admin.navegador.put(ruta, files={"foto": foto()}).json()["detail"]
 
 
+def test_una_foto_que_al_abrirla_ocuparia_gigas_se_rechaza(
+    admin: Persona, galleta: Producto, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    ruta = f"/admin/productos/{galleta.id_producto}/imagen"
+    assert admin.navegador.put(ruta, files={"foto": foto()}).status_code == 400
+
+
+def test_una_direccion_con_comodines_no_borra_fotos_de_otros(
+    admin: Persona, cliente: TestClient, categoria: Categoria, galleta: Producto, torta: Producto
+) -> None:
+    ajena = admin.navegador.put(f"/admin/productos/{torta.id_producto}/imagen", files={"foto": foto()}).json()
+    ruta = f"/admin/productos/{galleta.id_producto}"
+    comodin = {"imagen_url": "/medios/productos/*-1.webp"}
+    assert admin.navegador.put(ruta, json=cuerpo(categoria) | comodin).status_code == 200
+    admin.navegador.put(ruta, json=cuerpo(categoria) | {"imagen_url": None})
+    assert cliente.get(ajena["imagen_url"]).status_code == 200
+
+
 def test_quitar_la_foto_borra_los_ficheros(
     admin: Persona, cliente: TestClient, categoria: Categoria, galleta: Producto
 ) -> None:
     ruta = f"/admin/productos/{galleta.id_producto}"
     subida = admin.navegador.put(f"{ruta}/imagen", files={"foto": foto()}).json()
-    sin_foto = admin.navegador.put(ruta, json=cuerpo(categoria)).json()
+    sigue = admin.navegador.put(ruta, json=cuerpo(categoria)).json()
+    assert (sigue["imagen_url"], sigue["imagen_anchos"]) == (subida["imagen_url"], subida["imagen_anchos"])
+    sin_foto = admin.navegador.put(ruta, json=cuerpo(categoria) | {"imagen_url": None}).json()
     assert (sin_foto["imagen_url"], sin_foto["imagen_anchos"]) == (None, None)
     assert cliente.get(subida["imagen_url"]).status_code == 404

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.catalogo.modelos import Producto
 
-from .datos import CLAVE, Persona, comprar
+from .datos import CLAVE, Mensaje, Persona, comprar
 
 
 def cambios(admin: Persona, **filtros: object) -> list[dict]:
@@ -27,6 +27,14 @@ def test_el_contexto_no_pasa_de_una_peticion_a_otra(
     comprar(cliente, (galleta, 1))
     fila = cambios(admin, tabla="pedidos")[0]
     assert (fila["usuario_id"], fila["endpoint"]) == (None, "POST /pedidos")
+
+
+def test_el_alta_de_una_cuenta_dice_desde_donde(
+    admin: Persona, cliente: TestClient, buzon: list[Mensaje]
+) -> None:
+    cliente.post("/registro", json={"nombre": "Ana", "apellido": "Ruiz", "correo": "ana@ejemplo.com"})
+    fila = cambios(admin, tabla="clientes")[0]
+    assert (fila["ip_address"], fila["endpoint"]) == ("testclient", "POST /registro")
 
 
 def test_recoge_lo_que_se_cambia_sin_pasar_por_la_api(admin: Persona, galleta: Producto, db: Session) -> None:

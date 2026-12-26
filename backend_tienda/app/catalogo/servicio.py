@@ -10,8 +10,8 @@ from .esquemas import DatosCategoria, DatosProducto, ProductoNuevo
 from .modelos import Categoria, Producto
 
 
-def _copiar(datos: BaseModel, registro: Base) -> None:
-    for campo, valor in datos.model_dump().items():
+def _copiar(datos: BaseModel, registro: Base, *, solo_lo_enviado: bool = False) -> None:
+    for campo, valor in datos.model_dump(exclude_unset=solo_lo_enviado).items():
         setattr(registro, campo, valor)
 
 
@@ -48,10 +48,11 @@ def crear_producto(db: Session, datos: ProductoNuevo) -> Producto:
 
 
 def actualizar_producto(db: Session, id_producto: int, datos: DatosProducto) -> Producto:
+    """Lo que no venga se queda como estaba: olvidarse de la foto no la borra."""
     producto = consultas.producto(db, id_producto)
     consultas.categoria(db, datos.id_categoria)
     anterior = producto.imagen_url
-    _copiar(datos, producto)
+    _copiar(datos, producto, solo_lo_enviado=True)
     if producto.imagen_url != anterior:
         producto.imagen_anchos = None
     db.commit()
