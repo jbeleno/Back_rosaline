@@ -86,8 +86,9 @@ Crear el primer administrador: `uv run python -m app.crear_superadmin correo@dom
 |---|---|---|
 | Entrar | 5 en 15 minutos (50 entre todas las cuentas) | IP y correo |
 | Pedir un código | 5 por hora (20 entre todas) | IP y correo |
-| Probar un código | 5 por código, 30 por hora | IP |
-| Hacer pedidos | 30 por hora, y 3 sin pagar a la vez | IP y correo |
+| Probar un código | 5 en 15 minutos (30 por hora entre todas), y 50 por código | IP y correo |
+| Hacer pedidos | 30 por hora | IP |
+| Tener pedidos sin pagar | 3 a la vez | Cuenta, o correo si se compra sin ella |
 
 Detrás de un proxy hay que pasar la IP real: `nginx.conf` y `gunicorn.conf.py` ya lo hacen.
 
@@ -95,7 +96,7 @@ Detrás de un proxy hay que pasar la IP real: `nginx.conf` y `gunicorn.conf.py` 
 
 `MONEDA` es la única de la tienda. PayPal no cobra en todas (en pesos colombianos no): con una que no admita, la API no ofrece el pago en línea y solo se puede pagar al recibir. Cambiarla no convierte los precios guardados.
 
-- Con `PAYPAL_CLIENT_ID` y `PAYPAL_CLIENT_SECRET`, la API crea y captura las órdenes. `PAYPAL_API_URL` elige sandbox o producción.
+- Con `PAYPAL_CLIENT_ID` y `PAYPAL_CLIENT_SECRET`, la API crea y captura las órdenes. `PAYPAL_API_URL` elige sandbox o producción; con `ENVIRONMENT=production` no arranca apuntando al sandbox.
 - Sin credenciales y con `PAYPAL_SIMULADO=true`, la compra se recorre entera sin cobrar. No se admite en producción.
 
 El cliente de PayPal está probado contra un servidor local que habla su protocolo, no contra el sandbox.
@@ -121,7 +122,7 @@ uv run alembic upgrade head
 uv run alembic revision --autogenerate -m "describe el cambio"
 ```
 
-De la versión 1 a la 2 se conservan cuentas, productos, pedidos y carritos abiertos, pero no hay vuelta atrás: haz antes una copia (`pg_dump`). El frontend de la versión 1 no funciona con esta API; se actualizan juntos.
+De la versión 1 a la 2 se conservan cuentas, productos, pedidos y carritos abiertos, pero no hay vuelta atrás: haz antes una copia (`pg_dump`). Los pedidos que seguían abiertos salen en el tablero como atrasados, porque no tenían día de entrega, y los de PayPal sin verificar, como pagos por revisar. El frontend de la versión 1 no funciona con esta API; se actualizan juntos.
 
 ## Despliegue en Ubuntu
 
@@ -132,4 +133,4 @@ cd /var/www/fastapi-ecommerce/backend_tienda
 bash deploy.sh
 ```
 
-Instala nginx y uv, aplica las migraciones con la API parada y deja el servicio en systemd detrás de nginx. Se detiene si falta el `.env` o falla una migración. `nginx.conf` trae `server_name api.rosalinebakery.me`: cámbialo por tu dominio y añade HTTPS con certbot.
+Instala nginx y uv, aplica las migraciones con la API parada y deja el servicio en systemd detrás de nginx. Se detiene si falta el `.env`, si no es de producción o si falla una migración. `nginx.conf` trae `server_name api.rosalinebakery.me`: cámbialo por tu dominio y añade HTTPS con certbot. Solo lo instala la primera vez, para no llevarse por delante el certificado: los cambios posteriores se pasan a mano.

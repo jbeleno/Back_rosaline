@@ -53,10 +53,11 @@ sequenceDiagram
 
 - **Reservar antes de cobrar.** Nadie paga algo que ya no queda. Si se paga al recibir, el pedido nace confirmado.
 - **La reserva son las líneas del pedido.** `reserva_expira` dice hasta cuándo valen. Una tabla de reservas repetiría esas mismas líneas.
-- **El liberador** cancela cada minuto lo que venció y devuelve las existencias. Antes le pregunta a PayPal si lo cobró, por si la API cayó entre el cobro y su anotación. Corre en cada proceso; `SKIP LOCKED` evita que dos cojan el mismo pedido.
-- **No cobrar dos veces.** El pedido queda bloqueado durante la captura, la petición a PayPal lleva clave de idempotencia y un índice único impide dos pagos cobrados en un pedido. El precio es que una captura lenta (10 s como mucho) ocupa una conexión.
-- **Doble clic.** El navegador manda una `clave` por compra; repetirla devuelve el mismo pedido.
-- **Orden de los bloqueos.** Productos por id y luego la franja, siempre igual, para que dos compras no se esperen entre sí.
+- **El liberador** cancela cada minuto lo que venció y devuelve las existencias. Corre en cada proceso; `SKIP LOCKED` evita que dos cojan el mismo pedido, y uno que falla se aparta para no frenar a los demás.
+- **Nadie cancela a ciegas.** Antes de cancelar o confirmar a mano un pedido con el pago a medias se le pregunta a PayPal, por si cobró y la respuesta se perdió. Si cobró, el pedido sigue adelante o queda por devolver. Si no contesta, se espera; una captura sin respuesta (`pagos.sin_respuesta`) no se da por perdida hasta diez minutos después. A las seis horas sin saberlo, lo mira la tienda.
+- **No cobrar dos veces.** El pedido queda bloqueado durante la captura, la petición a PayPal lleva clave de idempotencia y un índice único impide dos pagos cobrados en un pedido. El precio es que una captura lenta ocupa una conexión mientras PayPal responde.
+- **Doble clic.** El navegador manda una `clave` por compra; repetirla devuelve el mismo pedido. Las compras con la misma clave o de la misma persona van de una en una.
+- **Orden de los bloqueos.** Clave, persona, productos por id y franja, siempre igual, para que dos compras no se esperen entre sí.
 - **Lo dudoso se para.** Un pago retenido o que no cuadra deja el pedido `pendiente` y sin caducidad, señalado en el tablero para que lo mire la tienda. Al cancelar algo ya pagado, el tablero avisa de que hay dinero por devolver; se devuelve en PayPal a mano y se apunta en el pedido.
 
 Vitrina y encargo se distinguen por `dias_antelacion`: con 0, vender descuenta existencias; con más, lo que limita es la antelación y el cupo de cada franja.
@@ -141,7 +142,8 @@ erDiagram
     varchar estado
     numeric monto
     varchar orden UK
-    varchar captura UK }
+    varchar captura UK
+    timestamptz sin_respuesta "captura en duda" }
 ```
 
 Aparte: `cierres` (días sueltos sin entregas), `intentos` (límites por origen) y `audit_log`.
@@ -153,10 +155,11 @@ Aparte: `cierres` (días sueltos sin entregas), `intentos` (límites por origen)
 ## Seguridad
 
 - **Una cuenta es de quien recibe el correo.** Registrarse y recuperar la contraseña son lo mismo: un código de un solo uso, y quien lo escribe elige la contraseña. La API responde igual exista o no la cuenta.
-- **Los límites van por origen y cuenta**, no solo por cuenta: fallar con el correo de otra persona no la deja fuera.
+- **Los límites van por origen y cuenta**, no solo por cuenta: fallar con el correo de otra persona no la deja fuera ni le anula su código.
+- **Los correos no llevan nada escrito por quien compra**: la dirección pudo ponerla cualquiera.
 - **Los tokens se revocan** al cambiar la contraseña, y el rol se lee de la base en cada petición.
 - **Seguir un pedido** solo pide su código (60 bits). Sin entrar en la cuenta no se ven los datos de contacto.
 
 ## Auditoría
 
-Un trigger por tabla escribe en `audit_log`, así que recoge también lo que se cambie fuera de la API. Quién y desde dónde viaja en variables de la transacción (`set_config`), que pone `nucleo/autoria.py` antes de la primera escritura. La contraseña no se guarda.
+Cuentas, clientes, direcciones, catálogo, pedidos y pagos tienen un trigger que escribe en `audit_log`, así que recoge también lo que se cambie fuera de la API. Los pasos de un pedido están en su historial. Quién y desde dónde viaja en variables de la transacción (`set_config`), que pone `nucleo/autoria.py` antes de la primera escritura. La contraseña no se guarda.
