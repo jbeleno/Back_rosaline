@@ -22,6 +22,12 @@ if ! grep -qx 'ENVIRONMENT=production' "$APP_DIR/.env"; then
   exit 1
 fi
 
+if grep -qs 'proxy_add_x_forwarded_for' "$NGINX_SITE"; then
+  echo "En $NGINX_SITE, X-Forwarded-For tiene que ser \$remote_addr, como en nginx.conf:" >&2
+  echo "con \$proxy_add_x_forwarded_for cada cual elige su IP y se salta los límites de intentos" >&2
+  exit 1
+fi
+
 echo "[1/6] Dependencias del sistema"
 sudo apt-get update -y
 sudo apt-get install -y nginx git curl

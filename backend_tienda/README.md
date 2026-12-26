@@ -88,9 +88,10 @@ Crear el primer administrador: `uv run python -m app.crear_superadmin correo@dom
 | Pedir un código | 5 por hora (20 entre todas) | IP y correo |
 | Probar un código | 5 en 15 minutos (30 por hora entre todas), y 50 por código | IP y correo |
 | Hacer pedidos | 30 por hora | IP |
+| Pagar o cancelar un pedido | 60 en 15 minutos | IP |
 | Tener pedidos sin pagar | 3 a la vez | Cuenta, o correo si se compra sin ella |
 
-Detrás de un proxy hay que pasar la IP real: `nginx.conf` y `gunicorn.conf.py` ya lo hacen.
+Detrás de un proxy hay que pasar la IP real en `X-Forwarded-For` y sin conservar la que mande el navegador: `nginx.conf` y `gunicorn.conf.py` ya lo hacen, y `deploy.sh` se detiene si el nginx instalado no.
 
 ## Moneda y pagos
 
