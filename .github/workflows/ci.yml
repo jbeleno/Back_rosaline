@@ -28,9 +28,6 @@ jobs:
     defaults:
       run:
         working-directory: backend_tienda
-    env:
-      DATABASE_URL: "sqlite:///:memory:"
-      SECRET_KEY: clave-solo-para-pruebas-en-ci-0123456789
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -38,7 +35,10 @@ jobs:
           working-directory: backend_tienda
       - run: uv sync --frozen
       - run: uv run ruff check .
-      - run: uv run pytest
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run lint-imports
+      - run: uv run pytest --cov
         env:
           TEST_POSTGRES_URL: postgresql://rosaline:rosaline@localhost:5432/rosaline_test
       - run: docker build -t rosaline-backend .

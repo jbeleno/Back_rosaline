@@ -21,13 +21,18 @@ services:
       DATABASE_URL: postgresql://rosaline:rosaline@db:5432/rosaline
       SECRET_KEY: clave-solo-para-desarrollo-local-no-usar-en-produccion
       CORS_ORIGINS: http://localhost:3000,http://localhost:4173
+      MONEDA: ${MONEDA:-USD}
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_SIMULADO: "true"
+    volumes:
+      - medios:/medios
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${PUERTO:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   pgdata:
+  medios:

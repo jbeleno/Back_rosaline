@@ -21,6 +21,8 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_SOCKET = "unix:/run/fastapi-ecommerce/fastapi-ecommerce.sock"
 bind = os.getenv("GUNICORN_BIND", DEFAULT_SOCKET)
+# Con un socket solo habla nginx, que pone él la cabecera con la IP; por TCP no se puede dar por buena
+forwarded_allow_ips = "*" if bind.startswith("unix:") else "127.0.0.1"
 workers = int(os.getenv("GUNICORN_WORKERS", (multiprocessing.cpu_count() * 2) + 1))
 worker_class = "uvicorn_worker.UvicornWorker"
 timeout = int(os.getenv("GUNICORN_TIMEOUT", "120"))
