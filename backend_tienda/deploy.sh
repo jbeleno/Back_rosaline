@@ -17,6 +17,11 @@ if [ ! -f "$APP_DIR/.env" ]; then
   exit 1
 fi
 
+if ! grep -qx 'ENVIRONMENT=production' "$APP_DIR/.env"; then
+  echo "Pon ENVIRONMENT=production en $APP_DIR/.env: sin eso no se comprueba que la configuración sea segura" >&2
+  exit 1
+fi
+
 echo "[1/6] Dependencias del sistema"
 sudo apt-get update -y
 sudo apt-get install -y nginx git curl
@@ -42,7 +47,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now "$SERVICE_NAME"
 
 echo "[6/6] Nginx"
-sudo install -o root -g root -m 644 "$APP_DIR/nginx.conf" "$NGINX_SITE"
+# Solo la primera vez: después ya lleva el dominio y el certificado que añadió certbot
+if [ ! -f "$NGINX_SITE" ]; then
+  sudo install -o root -g root -m 644 "$APP_DIR/nginx.conf" "$NGINX_SITE"
+fi
 sudo ln -sf "$NGINX_SITE" "/etc/nginx/sites-enabled/${SERVICE_NAME}.conf"
 sudo nginx -t
 sudo systemctl reload nginx
