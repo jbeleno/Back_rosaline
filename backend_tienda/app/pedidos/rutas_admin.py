@@ -43,10 +43,11 @@ def cambiar_estado(
     """
     Entregarlo lo da por cobrado; cancelarlo devuelve las existencias.
 
-    Si estaba esperando a PayPal, antes le pregunta: 503 si no se puede saber si lo cobró.
+    Si estaba esperando a PayPal, antes le pregunta: 503 si no se puede saber si lo cobró, y 409 si lo
+    que dice no es lo que aquí constaba.
     """
     pedido = consultas.bloquear(db, codigo)
-    cobro.aclarar(db, pedido)
+    cobro.aclarar(db, pedido, datos.estado)
     antes = EstadoPedido(pedido.estado)
     estados.cambiar(db, pedido, datos.estado, quien.id_usuario, datos.nota)
     db.commit()
@@ -57,7 +58,7 @@ def cambiar_estado(
 
 @rutas.post("/pedidos/{codigo}/devolucion", summary="Apuntar que ya se devolvió el dinero")
 def devolver(codigo: str, _: Admin, db: Sesion) -> Pedido:
-    """La devolución se hace en PayPal; esto solo quita el aviso."""
+    """La devolución se hace en PayPal; esto solo quita el aviso. También si se vio que no había cobro."""
     estados.apuntar_devolucion(consultas.bloquear(db, codigo))
     db.commit()
     return _completo(db, codigo)

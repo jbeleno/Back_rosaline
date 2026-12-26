@@ -36,7 +36,7 @@ def test_una_reserva_vencida_se_cancela_y_devuelve_las_existencias(
     pedido = cliente.get(f"/pedidos/{vencido}").json()
     assert (pedido["estado"], pedido["historial"][-1]["nota"]) == ("cancelado", "No se pagó a tiempo")
     assert cliente.get(f"/pedidos/{vigente}").json()["estado"] == "pendiente"
-    assert "a tiempo" in capturar(cliente, vencido).json()["detail"]
+    assert "No se te ha cobrado" in capturar(cliente, vencido).json()["detail"]
 
 
 def test_no_libera_un_pedido_que_paypal_cobro_y_no_se_apunto(

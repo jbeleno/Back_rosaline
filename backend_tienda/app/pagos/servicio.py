@@ -29,6 +29,9 @@ RECHAZADO = "PayPal no ha aceptado el pago y no se te ha cobrado nada. Prueba co
 
 # Una captura que no contestó puede llegar a cobrarse un poco después
 EN_VUELO = timedelta(minutes=10)
+# Una orden que PayPal no encuentra: si es reciente caducó sin cobrarse; si es vieja, no se sabe
+RECIENTE = timedelta(days=1)
+SIN_COBRAR = (Situacion.sin_cobrar, Situacion.no_existe)
 
 
 @cache
@@ -83,7 +86,7 @@ def abrir_orden(
     return pago
 
 
-def capturar(pago: Pago) -> EstadoPago:
+def capturar(pago: Pago, total: Decimal, moneda: str) -> EstadoPago:
     """
     Cobra la orden. Repetirlo tras un corte es inocuo: PayPal devuelve el cobro que ya hizo.
 
@@ -93,7 +96,7 @@ def capturar(pago: Pago) -> EstadoPago:
     clave = f"captura-{pago.orden}-{pago.actualizado.timestamp():.3f}"
     try:
         cobro = _pasarela().capturar(pago.orden or "", clave)
-        if cobro.situacion == Situacion.sin_cobrar:
+        if cobro.situacion in SIN_COBRAR:
             raise PasarelaNoDisponible("PayPal aceptó la captura y no dice en qué quedó")
     except CobroRechazado as error:
         _anotar_rechazo(pago, cerrada=error.orden_cerrada)
@@ -102,7 +105,7 @@ def capturar(pago: Pago) -> EstadoPago:
         log.exception("No se pudo capturar la orden %s", pago.orden)
         pago.sin_respuesta = ahora()
         raise ServicioNoDisponible(NO_RESPONDE) from error
-    return _aplicar(pago, cobro)
+    return _aplicar(pago, cobro, total, moneda)
 
 
 def _anotar_rechazo(pago: Pago, *, cerrada: bool) -> None:
@@ -111,12 +114,13 @@ def _anotar_rechazo(pago: Pago, *, cerrada: bool) -> None:
         pago.estado = EstadoPago.anulado
 
 
-def comprobar(pago: Pago) -> EstadoPago:
+def comprobar(pago: Pago, total: Decimal, moneda: str) -> EstadoPago:
     """
-    Pregunta cómo está una orden, sin cobrarla. `creado` es que seguro que no se ha cobrado.
+    Pregunta cómo está una orden, sin cobrarla.
 
-    `PasarelaNoDisponible` si no se puede saber: no hay respuesta, o se pidió cobrarla hace tan poco
-    que PayPal todavía puede estar en ello.
+    `creado` y `anulado` son que seguro que no se ha cobrado; `anulado`, que además estaba en revisión
+    y para pagar hace falta otra. `PasarelaNoDisponible` si no se puede saber: no hay respuesta, o se
+    pidió cobrarla hace tan poco que PayPal todavía puede estar en ello.
     """
     disponible = pasarela()
     if disponible is None:
@@ -124,24 +128,32 @@ def comprobar(pago: Pago) -> EstadoPago:
     try:
         cobro = disponible.consultar(pago.orden or "")
     except CobroRechazado:
-        return EstadoPago.creado
-    if cobro.situacion != Situacion.sin_cobrar:
-        return _aplicar(pago, cobro)
+        return _descartar(pago)
+    if cobro.situacion not in SIN_COBRAR:
+        return _aplicar(pago, cobro, total, moneda)
     if pago.sin_respuesta and ahora() - pago.sin_respuesta < EN_VUELO:
         raise PasarelaNoDisponible("La captura puede seguir en curso")
-    return EstadoPago.creado
+    if cobro.situacion == Situacion.no_existe and ahora() - pago.creado > RECIENTE:
+        return EstadoPago(pago.estado)
+    return _descartar(pago)
 
 
-def _aplicar(pago: Pago, cobro: Cobro) -> EstadoPago:
-    cuadra = cobro.monto == pago.monto and cobro.moneda == pago.moneda
+def _descartar(pago: Pago) -> EstadoPago:
+    if pago.estado == EstadoPago.en_revision:
+        pago.estado, pago.actualizado = EstadoPago.anulado, ahora()
+    return EstadoPago(pago.estado)
+
+
+def _aplicar(pago: Pago, cobro: Cobro, total: Decimal, moneda: str) -> EstadoPago:
+    cuadra = cobro.monto == total and cobro.moneda == moneda
     if not cuadra:
         log.error(
             "La orden %s cobró %s %s y se esperaba %s %s",
             pago.orden,
             cobro.monto,
             cobro.moneda,
-            pago.monto,
-            pago.moneda,
+            total,
+            moneda,
         )
     cobrado = cobro.situacion == Situacion.cobrado and cuadra
     pago.estado = EstadoPago.cobrado if cobrado else EstadoPago.en_revision

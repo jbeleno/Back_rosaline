@@ -21,6 +21,8 @@ class CobroRechazado(Exception):
 
 class Situacion(StrEnum):
     sin_cobrar = "sin_cobrar"
+    no_existe = "no_existe"
+    """PayPal no encuentra la orden: caducó, o es demasiado antigua."""
     retenido = "retenido"
     cobrado = "cobrado"
 

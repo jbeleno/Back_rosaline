@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..nucleo.ajustes import ajustes
 from ..nucleo.base_datos import SessionLocal
 from ..nucleo.reloj import ahora
+from ..pagos.modelos import EstadoPago
 from ..pagos.pasarela import PasarelaNoDisponible
 from ..usuarios import intentos
 from . import cobro, correos, estados
@@ -41,7 +42,7 @@ def _siguiente(db: Session) -> Pedido | None:
 
 def _resolver(db: Session, pedido: Pedido) -> None:
     try:
-        cobrado = cobro.comprobar(db, pedido)
+        resultado = cobro.comprobar(db, pedido)
     except PasarelaNoDisponible as error:
         if ahora() - pedido.fecha_pedido < SIN_ESPERANZA:
             log.warning("El pedido %s se revisará más tarde: %s", pedido.codigo, error)
@@ -52,7 +53,7 @@ def _resolver(db: Session, pedido: Pedido) -> None:
             )
             cobro.dejar_en_revision(pedido)
         return
-    if cobrado:
+    if resultado in (EstadoPago.cobrado, EstadoPago.en_revision):
         log.warning("El pedido %s estaba cobrado y sin apuntar", pedido.codigo)
     else:
         estados.cancelar(db, pedido, nota=NOTA)

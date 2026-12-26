@@ -2,8 +2,9 @@
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
-from time import sleep
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.catalogo.modelos import Categoria, Producto
 from app.nucleo.ajustes import ajustes
 from app.nucleo.base_datos import SessionLocal
+from app.nucleo.reloj import hoy_en_la_tienda
 from app.pedidos.liberador import liberar_vencidas
 
 from .datos import Persona, compra, producto, quedan
@@ -139,9 +141,52 @@ def test_dos_capturas_a_la_vez_cobran_una_vez(
 ) -> None:
     codigo = por_pagar(cliente, (galleta, 1))
     paypal.tarda = 0.2
-    respuestas = a_la_vez(*[lambda: cliente.post(f"/pedidos/{codigo}/paypal/captura")] * 3)
-    assert [r.json()["pagado"] for r in respuestas] == [True] * 3
+    captura = f"/pedidos/{codigo}/paypal/captura"
+    respuestas = a_la_vez(*[lambda: cliente.post(captura)] * 3)
+    assert sorted(r.json().get("motivo", "cobrado") for r in respuestas) == [
+        "cobrado",
+        "en_curso",
+        "en_curso",
+    ]
+    assert cliente.post(captura).json()["pagado"] is True
     assert paypal.capturas_hechas == 1
+
+
+def test_un_cobro_lento_repetido_no_deja_la_tienda_sin_conexiones(
+    cliente: TestClient, galleta: Producto, paypal: PayPalFalso
+) -> None:
+    codigo = por_pagar(cliente, (galleta, 1))
+    paypal.tarda = 1.0
+
+    def catalogo() -> float:
+        sleep(0.3)
+        antes = monotonic()
+        assert cliente.get("/productos").status_code == 200
+        return monotonic() - antes
+
+    capturas = [lambda: float(cliente.post(f"/pedidos/{codigo}/paypal/captura").status_code)] * 30
+    assert a_la_vez(*capturas, catalogo)[-1] < 0.5
+
+
+def test_pagar_y_cancelar_tienen_un_tope_por_red(cliente: TestClient) -> None:
+    codigos = {cliente.post("/pedidos/NOEXISTE/paypal/captura").status_code for _ in range(60)}
+    assert codigos == {404}
+    for ruta in ("paypal", "paypal/captura", "cancelar"):
+        assert cliente.post(f"/pedidos/NOEXISTE/{ruta}").status_code == 429
+
+
+def test_dos_registros_a_la_vez_con_el_mismo_correo(cliente: TestClient, db: Session) -> None:
+    for ronda in range(5):
+        cuerpo = {"correo": f"nueva{ronda}@ejemplo.com", "nombre": "Nueva", "apellido": "Prueba"}
+        registrar = lambda c=cuerpo: cliente.post("/registro", json=c).status_code  # noqa: E731
+        assert a_la_vez(*[registrar] * 3) == [202] * 3
+
+
+def test_cerrar_el_mismo_dia_a_la_vez(admin: Persona) -> None:
+    for ronda in range(5):
+        ruta = f"/admin/cierres/{hoy_en_la_tienda() + timedelta(days=3 + ronda)}"
+        cerrar = lambda r=ruta: admin.navegador.put(r, json={"motivo": "Feria"}).status_code  # noqa: E731
+        assert a_la_vez(*[cerrar] * 4) == [200] * 4
 
 
 def test_el_liberador_no_suelta_un_pedido_que_se_esta_cobrando(

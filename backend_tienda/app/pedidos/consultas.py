@@ -1,11 +1,13 @@
 from datetime import date
 from typing import Any
 
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, selectinload
 
 from ..clientes import consultas as clientes
-from ..nucleo.errores import NoEncontrado
+from ..nucleo.errores import Conflicto, NoEncontrado
 from ..nucleo.paginacion import Paginacion
 from ..nucleo.reloj import hoy_en_la_tienda
 from ..pagos.modelos import EstadoPago, MetodoPago, Pago
@@ -15,6 +17,7 @@ from .modelos import Atencion, EstadoPedido, Pedido
 CERRADOS = (EstadoPedido.entregado, EstadoPedido.cancelado)
 POR_DEVOLVER = (EstadoPago.cobrado, EstadoPago.en_revision)
 NO_EXISTE = "No encontramos ese pedido. Revisa el código."
+EN_CURSO = "Este pedido se está procesando. Espera unos segundos y vuelve a mirarlo."
 
 
 def _uno(db: Session, codigo: str, consulta: Select[Pedido]) -> Pedido:
@@ -29,9 +32,18 @@ def por_codigo(db: Session, codigo: str) -> Pedido:
     return _uno(db, codigo, select(Pedido).options(selectinload(Pedido.historial)))
 
 
-def bloquear(db: Session, codigo: str) -> Pedido:
-    """El pedido, sin que nadie más lo pueda cambiar hasta el final de la transacción."""
-    return _uno(db, codigo, select(Pedido).with_for_update())
+def bloquear(db: Session, codigo: str, *, esperar: bool = True) -> Pedido:
+    """
+    El pedido, sin que nadie más lo pueda cambiar hasta el final de la transacción.
+
+    Quien espera ocupa una conexión: lo que puede pedir cualquiera no espera.
+    """
+    try:
+        return _uno(db, codigo, select(Pedido).with_for_update(nowait=not esperar))
+    except OperationalError as error:
+        if isinstance(error.orig, LockNotAvailable):
+            raise Conflicto(EN_CURSO, motivo="en_curso") from error
+        raise
 
 
 def es_suyo(db: Session, pedido: Pedido, quien: Identidad | None) -> bool:

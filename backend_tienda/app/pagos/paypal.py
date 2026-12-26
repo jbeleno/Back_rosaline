@@ -19,6 +19,7 @@ RECHAZOS = {"INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED", "ORDER_NOT_APPROVED"
 RETENIDOS = {"PENDING"}
 SIN_AUTORIZAR = 401
 NO_EXISTE = 404
+NO_PROCEDE = 422
 
 
 class ErrorDePayPal(Exception):
@@ -53,19 +54,16 @@ class PayPal:
         self._turno = threading.Lock()
 
     def crear_orden(self, referencia: str, monto: Decimal, moneda: str, clave: str) -> str:
-        cuerpo = {
-            "intent": "CAPTURE",
-            "purchase_units": [
-                {
-                    "reference_id": referencia,
-                    "description": f"Pedido {referencia} de Rosaline Bakery",
-                    "amount": {"currency_code": moneda, "value": monedas.importe(monto, moneda)},
-                }
-            ],
-        }
         try:
+            importe = {"currency_code": moneda, "value": monedas.importe(monto, moneda)}
+            unidad = {
+                "reference_id": referencia,
+                "description": f"Pedido {referencia} de Rosaline Bakery",
+                "amount": importe,
+            }
+            cuerpo = {"intent": "CAPTURE", "purchase_units": [unidad]}
             return str(self._autorizada("/v2/checkout/orders", cuerpo, clave)["id"])
-        except (ErrorDePayPal, KeyError) as error:
+        except (ErrorDePayPal, KeyError, ValueError) as error:
             raise PasarelaNoDisponible(str(error)) from error
 
     def capturar(self, orden: str, clave: str) -> Cobro:
@@ -76,14 +74,23 @@ class PayPal:
                 return self.consultar(orden)
             if error.motivos & RECHAZOS:
                 raise CobroRechazado(str(error)) from error
+            if error.estado in (NO_PROCEDE, NO_EXISTE):
+                return self._confirmar_negativa(orden, error)
             raise PasarelaNoDisponible(str(error)) from error
+
+    def _confirmar_negativa(self, orden: str, error: ErrorDePayPal) -> Cobro:
+        """Un no por un motivo cualquiera: si la orden no está cobrada, no lo estará, y hace falta otra."""
+        cobro = self.consultar(orden)
+        if cobro.situacion in (Situacion.cobrado, Situacion.retenido):
+            return cobro
+        raise CobroRechazado(str(error), orden_cerrada=True) from error
 
     def consultar(self, orden: str) -> Cobro:
         try:
             return _leer(self._autorizada(f"/v2/checkout/orders/{orden}"))
         except ErrorDePayPal as error:
             if error.estado == NO_EXISTE:
-                return Cobro(Situacion.sin_cobrar)
+                return Cobro(Situacion.no_existe)
             raise PasarelaNoDisponible(str(error)) from error
 
     def _autorizada(self, ruta: str, cuerpo: dict[str, Any] | None = None, clave: str = "") -> Any:

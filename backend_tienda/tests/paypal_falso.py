@@ -19,6 +19,7 @@ class PayPalFalso:
         self.peticiones: list[str] = []
         self.capturas_hechas = 0
         self.rechazar = False
+        self.motivo = "INSTRUMENT_DECLINED"
         self.caido = False
         self.cortar_tras_cobrar = False
         self.estado_de_captura = "COMPLETED"
@@ -63,7 +64,7 @@ class PayPalFalso:
             return 401, {"error": "invalid_token"}
         clave = cabeceras.get("PayPal-Request-Id", "")
         if clave in self._rechazadas:
-            return 422, {"details": [{"issue": "INSTRUMENT_DECLINED"}]}
+            return 422, {"details": [{"issue": self.motivo}]}
         self.claves |= {clave} - {""}
         partes = ruta.split("/")
         if ruta == "/v2/checkout/orders":
@@ -93,7 +94,7 @@ class PayPalFalso:
                 return 422, {"details": [{"issue": "ORDER_ALREADY_CAPTURED"}]}
             if self.rechazar:
                 self._rechazadas.add(clave)
-                return 422, {"details": [{"issue": "INSTRUMENT_DECLINED"}]}
+                return 422, {"details": [{"issue": self.motivo}]}
             self.capturas_hechas += 1
             importe = dict(unidad["amount"], value="0.01") if self.cobrar_de_menos else unidad["amount"]
             captura = {"id": f"CAP-{orden['id']}", "status": self.estado_de_captura, "amount": importe}

@@ -57,6 +57,11 @@ def _avisar(pedido: modelos.Pedido, despues: BackgroundTasks) -> None:
         despues.add_task(correos.enviar, mensaje)
 
 
+def _limitar(db: Session, ip: str) -> None:
+    """Pagar y cancelar preguntan a PayPal: cada petición ocupa una conexión mientras contesta."""
+    intentos.contar(db, f"pago:{intentos.red(ip)}", 60, intentos.CUARTO_DE_HORA)
+
+
 @rutas.post("/pedidos", status_code=status.HTTP_201_CREATED, summary="Hacer un pedido")
 def comprar(datos: Compra, quien: QuizasQuien, ip: Ip, db: Sesion, despues: BackgroundTasks) -> Pedido:
     """
@@ -85,8 +90,9 @@ def seguir(codigo: str, quien: QuizasQuien, db: Sesion) -> Pedido:
 
 
 @rutas.post("/pedidos/{codigo}/cancelar", summary="Cancelar un pedido sin pagar")
-def cancelar(codigo: str, quien: QuizasQuien, db: Sesion, despues: BackgroundTasks) -> Pedido:
+def cancelar(codigo: str, quien: QuizasQuien, ip: Ip, db: Sesion, despues: BackgroundTasks) -> Pedido:
     """Si PayPal ya lo había cobrado no se cancela: devuelve el pedido, que sigue adelante."""
+    _limitar(db, ip)
     pedido = consultas.por_codigo(db, codigo)
     if pedido.id_cliente is not None and not consultas.es_suyo(db, pedido, quien):
         raise SinPermiso("Entra en la cuenta con la que lo compraste para cancelarlo")
@@ -97,19 +103,21 @@ def cancelar(codigo: str, quien: QuizasQuien, db: Sesion, despues: BackgroundTas
 
 
 @rutas.post("/pedidos/{codigo}/paypal", summary="Empezar a pagar con PayPal")
-def abrir_orden(codigo: str, db: Sesion) -> OrdenDePago:
+def abrir_orden(codigo: str, ip: Ip, db: Sesion) -> OrdenDePago:
     """El importe lo pone el servidor, no el navegador."""
+    _limitar(db, ip)
     return OrdenDePago(orden=cobro.abrir_orden(db, codigo))
 
 
 @rutas.post("/pedidos/{codigo}/paypal/captura", summary="Cobrar lo que se aprobó en PayPal")
-def capturar(codigo: str, quien: QuizasQuien, db: Sesion, despues: BackgroundTasks) -> Pedido:
+def capturar(codigo: str, quien: QuizasQuien, ip: Ip, db: Sesion, despues: BackgroundTasks) -> Pedido:
     """
     Se puede repetir sin cobrar dos veces.
 
     402 si PayPal no aceptó el pago: con `motivo` `rechazado` se reintenta sobre la misma orden y con
-    `otra_orden` hay que pedir una nueva.
+    `otra_orden` hay que pedir una nueva. 409 con `motivo` `en_curso` si ya se está cobrando.
     """
+    _limitar(db, ip)
     pedido, recien_cobrado = cobro.capturar(db, codigo)
     if recien_cobrado:
         _avisar(pedido, despues)
