@@ -11,6 +11,7 @@ from ..carritos import servicio as carritos
 from ..clientes import consultas as clientes
 from ..clientes.modelos import Cliente
 from ..nucleo.ajustes import ajustes
+from ..nucleo.base_datos import de_uno_en_uno
 from ..nucleo.errores import Conflicto, ErrorDeNegocio
 from ..nucleo.reloj import ahora
 from ..pagos import servicio as pagos
@@ -29,12 +30,6 @@ def _codigo() -> str:
     return "".join(secrets.choice(ALFABETO) for _ in range(12))
 
 
-def _de_uno_en_uno(db: Session, *cosas: str) -> None:
-    """Hasta acabar la transacción, nadie más pasa de aquí con alguna de estas mismas cosas."""
-    for cosa in cosas:
-        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(cosa, 0))))
-
-
 def _exigir_forma_de_pago(metodo: MetodoPago) -> None:
     if metodo == MetodoPago.paypal:
         if pagos.pasarela() is None:
@@ -50,10 +45,10 @@ def _exigir_pocos_sin_pagar(db: Session, compra: Compra, cliente: Cliente | None
         if cliente
         else and_(Pedido.id_cliente.is_(None), func.lower(Pedido.correo) == compra.correo.lower())
     )
+    # Los que la tienda está comprobando ya no tienen plazo, y no son culpa de quien compra
+    en_linea = and_(Pedido.estado == EstadoPedido.pendiente, Pedido.reserva_expira.is_not(None))
     al_recibir = and_(Pedido.metodo_pago == MetodoPago.efectivo, Pedido.estado.not_in(consultas.CERRADOS))
-    sin_pagar = db.scalar(
-        select(func.count()).where(suyo, or_(Pedido.estado == EstadoPedido.pendiente, al_recibir))
-    )
+    sin_pagar = db.scalar(select(func.count()).where(suyo, or_(en_linea, al_recibir)))
     if sin_pagar is not None and sin_pagar >= SIN_PAGAR_A_LA_VEZ:
         raise ErrorDeNegocio(
             f"Ya tienes {sin_pagar} pedidos sin pagar. Paga, recoge o cancela alguno antes de hacer otro."
@@ -64,7 +59,7 @@ def crear(db: Session, compra: Compra, quien: Identidad | None) -> tuple[Pedido,
     """El pedido, y si es nuevo o es el que ya se creó con esa misma clave."""
     cliente = clientes.de_usuario(db, quien.id_usuario) if quien else None
     comprador = f"cliente {cliente.id_cliente}" if cliente else f"correo {compra.correo.lower()}"
-    _de_uno_en_uno(db, f"clave {compra.clave}", comprador)
+    de_uno_en_uno(db, f"clave {compra.clave}", comprador)
     if ya_creado := db.scalar(select(Pedido).where(Pedido.clave == compra.clave)):
         return ya_creado, False
     _exigir_forma_de_pago(compra.metodo_pago)
@@ -121,7 +116,7 @@ def crear(db: Session, compra: Compra, quien: Identidad | None) -> tuple[Pedido,
     db.add(pedido)
     db.flush()
     estados.anotar(db, pedido, EstadoPedido(pedido.estado), None, None)
-    if cliente:
-        carritos.quitar(db, cliente.id_usuario, cantidades)
+    if quien:
+        carritos.quitar(db, quien.id_usuario, cantidades)
     db.commit()
     return pedido, True

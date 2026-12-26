@@ -2803,7 +2803,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120
+                "maxLength": 120,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"
@@ -3179,7 +3181,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120
+                "maxLength": 120,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
               },
               {
                 "type": "null"

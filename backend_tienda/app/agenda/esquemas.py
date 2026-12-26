@@ -1,9 +1,9 @@
 from datetime import date, time
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict
 
-from ..nucleo.tipos import Opcional
+from ..nucleo.tipos import Opcional, linea
 
 
 class Franja(BaseModel):
@@ -22,9 +22,7 @@ class Dia(BaseModel):
 
 
 class DatosCierre(BaseModel):
-    motivo: Annotated[
-        Annotated[str, StringConstraints(max_length=120, strip_whitespace=True)] | None, Opcional
-    ] = None
+    motivo: Annotated[Annotated[str, linea(120, minimo=0)] | None, Opcional] = None
 
 
 class Cierre(DatosCierre):

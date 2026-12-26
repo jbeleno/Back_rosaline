@@ -152,6 +152,14 @@ def test_quien_usa_un_correo_ajeno_ni_le_gasta_los_pedidos_ni_sabe_si_los_tiene(
         assert navegador.post("/pedidos", json=compra(navegador, (brownie, 1), correo=laura.correo)).is_error
 
 
+def test_quien_no_tiene_ficha_de_cliente_tambien_ve_su_carrito_vaciarse(
+    admin: Persona, galleta: Producto
+) -> None:
+    admin.navegador.put("/carrito", json=[{"id_producto": galleta.id_producto, "cantidad": 1}])
+    comprar(admin.navegador, (galleta, 1))
+    assert admin.navegador.get("/carrito").json() == []
+
+
 def test_comprar_quita_del_carrito_solo_lo_comprado(
     laura: Persona, galleta: Producto, torta: Producto
 ) -> None:

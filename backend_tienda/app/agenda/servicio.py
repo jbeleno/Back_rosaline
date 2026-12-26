@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..nucleo.reloj import hoy_en_la_tienda
@@ -17,9 +18,13 @@ def cierres(db: Session) -> Sequence[Cierre]:
 
 
 def cerrar(db: Session, fecha: date, motivo: str | None) -> Cierre:
-    cierre = db.merge(Cierre(fecha=fecha, motivo=motivo))
+    db.execute(
+        insert(Cierre)
+        .values(fecha=fecha, motivo=motivo)
+        .on_conflict_do_update(index_elements=[Cierre.fecha], set_={"motivo": motivo})
+    )
     db.commit()
-    return cierre
+    return db.get_one(Cierre, fecha)
 
 
 def abrir(db: Session, fecha: date) -> None:

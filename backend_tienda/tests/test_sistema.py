@@ -88,6 +88,7 @@ def test_los_caracteres_de_control_son_datos_que_no_valen(
     registro = {"nombre": NULO, "apellido": "Ruiz", "correo": "ana@ejemplo.com"}
     assert cliente.post("/registro", json=registro).status_code == 422
     assert laura.navegador.put("/perfil", json={"nombre": "Ana", "apellido": "a\nb"}).status_code == 422
+    assert admin.navegador.put("/admin/cierres/2030-01-01", json={"motivo": NULO}).status_code == 422
     for ruta in ("/admin/pedidos", "/admin/clientes", "/admin/usuarios"):
         assert admin.navegador.get(ruta, params={"buscar": NULO}).status_code == 422, ruta
     assert admin.navegador.get("/admin/auditoria", params={"tabla": NULO}).status_code == 422

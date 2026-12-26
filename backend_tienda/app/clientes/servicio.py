@@ -1,6 +1,7 @@
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from ..nucleo.base_datos import de_uno_en_uno
 from ..nucleo.errores import ErrorDeNegocio, NoEncontrado
 from ..nucleo.reloj import ahora
 from ..usuarios import consultas as usuarios
@@ -18,6 +19,7 @@ def registrar(db: Session, datos: Registro) -> None:
 
     Si el correo ya tiene una confirmada, no toca sus datos: solo le envía el PIN para entrar.
     """
+    de_uno_en_uno(db, f"registro {datos.correo.lower()}")
     usuario = usuarios.por_correo(db, datos.correo)
     if usuario is None:
         usuario = cuentas.crear(db, datos.correo)
@@ -28,6 +30,7 @@ def registrar(db: Session, datos: Registro) -> None:
 
 
 def guardar_perfil(db: Session, id_usuario: int, datos: DatosCliente) -> Cliente:
+    de_uno_en_uno(db, f"perfil {id_usuario}")
     cliente = consultas.de_usuario(db, id_usuario)
     if cliente is None:
         cliente = Cliente(id_usuario=id_usuario, fecha_registro=ahora())
