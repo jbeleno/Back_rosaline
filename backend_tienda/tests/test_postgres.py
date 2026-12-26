@@ -111,3 +111,33 @@ def test_audit_log_no_guarda_contrasenas_ni_pines(sesiones):
         usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo="ya@example.com", contraseña="password123"))
         crud.generar_pin_recuperacion(db, usuario.correo)
     assert con_secretos() == 0
+
+
+def test_los_intentos_de_acceso_no_llenan_la_auditoria(sesiones):
+    def get_db_postgres():
+        with sesiones() as db:
+            yield db
+
+    def filas():
+        with sesiones() as db:
+            return db.execute(text("SELECT count(*) FROM audit_log WHERE tabla_nombre = 'usuarios'")).scalar()
+
+    with sesiones() as db:
+        usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo="ana@example.com", contraseña="password123"))
+        usuario.email_verificado = "S"
+        db.commit()
+    antes = filas()
+
+    app.dependency_overrides[get_db] = get_db_postgres
+    try:
+        client = TestClient(app)
+        for contraseña in ("mala-contraseña", "password123"):
+            client.post("/login", json={"correo": "ana@example.com", "contraseña": contraseña})
+    finally:
+        app.dependency_overrides.clear()
+    assert filas() == antes
+
+    with sesiones() as db:
+        usuario = crud.get_usuario_por_correo(db, "ana@example.com")
+        crud.cambiar_contraseña_usuario(db, usuario.id_usuario, "password123", "otra-password-123")
+    assert filas() == antes + 1

@@ -40,20 +40,26 @@ def _sumar(db: Session, usuario: models.Usuario, contador: str, maximo: int) -> 
     return bool(filas)
 
 
+def _poner(db: Session, usuario: models.Usuario, **valores):
+    # Sin pasar por el ORM: un contador no es un cambio que auditar
+    db.query(models.Usuario).filter(models.Usuario.id_usuario == usuario.id_usuario).update(
+        valores, synchronize_session=False
+    )
+    db.commit()
+    db.refresh(usuario)
+
+
 def _reservar(db: Session, usuario: models.Usuario, contador: str, bloqueo: str, maximo: int, duracion: timedelta):
     hasta = getattr(usuario, bloqueo)
     if hasta and utcnow() >= hasta:
-        setattr(usuario, contador, 0)
-        setattr(usuario, bloqueo, None)
-        db.commit()
+        _poner(db, usuario, **{contador: 0, bloqueo: None})
     elif hasta:
         raise HTTPException(status_code=429, detail="Demasiados intentos. Vuelve a probar más tarde.")
 
     if not _sumar(db, usuario, contador, maximo):
         raise HTTPException(status_code=429, detail="Demasiados intentos. Vuelve a probar más tarde.")
     if getattr(usuario, contador) >= maximo:
-        setattr(usuario, bloqueo, utcnow() + duracion)
-        db.commit()
+        _poner(db, usuario, **{bloqueo: utcnow() + duracion})
 
 
 def reservar_login(db: Session, usuario: models.Usuario):
@@ -61,9 +67,8 @@ def reservar_login(db: Session, usuario: models.Usuario):
 
 
 def limpiar_login(db: Session, usuario: models.Usuario):
-    usuario.login_intentos = 0
-    usuario.login_bloqueado_hasta = None
     db.commit()
+    _poner(db, usuario, login_intentos=0, login_bloqueado_hasta=None)
 
 
 def comprobar_pin(db: Session, usuario: models.Usuario, tipo: str, pin: str) -> bool:
@@ -78,10 +83,7 @@ def comprobar_pin(db: Session, usuario: models.Usuario, tipo: str, pin: str) -> 
         return False
 
     if secrets.compare_digest(guardado, pin):
-        usuario.pin_fallos = 0
-        usuario.pin_bloqueado_hasta = None
-        setattr(usuario, contador, 0)
-        db.commit()
+        _poner(db, usuario, pin_fallos=0, pin_bloqueado_hasta=None, **{contador: 0})
         return True
 
     if getattr(usuario, contador) >= MAX_POR_PIN:
