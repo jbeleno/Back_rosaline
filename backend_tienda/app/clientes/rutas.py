@@ -1,7 +1,10 @@
 """Registro y perfil de quien compra."""
 
+from typing import Any
+
 from fastapi import APIRouter, BackgroundTasks, status
 
+from ..nucleo import autoria
 from ..nucleo.base_datos import Sesion, SessionLocal
 from ..nucleo.tipos import Id
 from ..usuarios import cuentas
@@ -16,8 +19,8 @@ rutas = APIRouter(tags=["Perfil"])
 REVISA_TU_CORREO = "Te hemos enviado un código a tu correo. Escríbelo para terminar. Caduca en 15 minutos."
 
 
-def _registrar(datos: Registro) -> None:
-    with SessionLocal() as db:
+def _registrar(datos: Registro, origen: dict[str, Any]) -> None:
+    with SessionLocal(info=origen) as db:
         servicio.registrar(db, datos)
 
 
@@ -29,7 +32,7 @@ def registrar(datos: Registro, ip: Ip, db: Sesion, despues: BackgroundTasks) -> 
     Responde lo mismo si el correo ya tenía cuenta.
     """
     cuentas.limitar_envios(db, datos.correo, ip)
-    despues.add_task(_registrar, datos)
+    despues.add_task(_registrar, datos, autoria.origen(db))
     return Mensaje(mensaje=REVISA_TU_CORREO)
 
 

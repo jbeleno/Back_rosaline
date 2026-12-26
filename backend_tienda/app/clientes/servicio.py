@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..nucleo.errores import ErrorDeNegocio, NoEncontrado
@@ -45,7 +45,8 @@ def _del_perfil(cliente: Cliente, id_direccion: int) -> Direccion:
 
 
 def perfil(db: Session, id_usuario: int) -> Cliente:
-    cliente = consultas.de_usuario(db, id_usuario)
+    """Para cambiar sus direcciones: de una en una, porque solo una puede ser la principal."""
+    cliente = db.scalar(select(Cliente).where(Cliente.id_usuario == id_usuario).with_for_update())
     if cliente is None:
         raise ErrorDeNegocio("Completa primero tu nombre")
     return cliente

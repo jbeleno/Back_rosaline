@@ -11,7 +11,12 @@ class PasarelaNoDisponible(Exception):
 
 
 class CobroRechazado(Exception):
-    """Quien paga puede reintentarlo con otro medio; no se ha cobrado nada."""
+    """No se ha cobrado nada y quien paga puede probar con otro medio."""
+
+    def __init__(self, detalle: str, *, orden_cerrada: bool = False):
+        super().__init__(detalle)
+        self.orden_cerrada = orden_cerrada
+        """La orden ya no admite otro intento: hace falta una nueva."""
 
 
 class Situacion(StrEnum):
@@ -29,8 +34,10 @@ class Cobro:
 
 
 class Pasarela(Protocol):
-    def crear_orden(self, referencia: str, monto: Decimal, moneda: str) -> str: ...
+    """`clave` identifica un intento: repetirlo con la misma no lo hace dos veces."""
 
-    def capturar(self, orden: str) -> Cobro: ...
+    def crear_orden(self, referencia: str, monto: Decimal, moneda: str, clave: str) -> str: ...
+
+    def capturar(self, orden: str, clave: str) -> Cobro: ...
 
     def consultar(self, orden: str) -> Cobro: ...

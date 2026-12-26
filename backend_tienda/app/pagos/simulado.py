@@ -8,10 +8,10 @@ PREFIJO = "SIMULADA"
 
 
 class PayPalSimulado:
-    def crear_orden(self, referencia: str, monto: Decimal, moneda: str) -> str:
+    def crear_orden(self, referencia: str, monto: Decimal, moneda: str, clave: str) -> str:  # noqa: ARG002
         return f"{PREFIJO}-{referencia}-{monto}-{moneda}"
 
-    def capturar(self, orden: str) -> Cobro:
+    def capturar(self, orden: str, clave: str) -> Cobro:  # noqa: ARG002
         _, referencia, monto, moneda = orden.split("-")
         return Cobro(Situacion.cobrado, f"{PREFIJO}-{referencia}", Decimal(monto), moneda)
 

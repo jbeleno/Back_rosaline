@@ -6,6 +6,7 @@ con el resultado.
 """
 
 import logging
+from datetime import timedelta
 from decimal import Decimal
 from functools import cache
 
@@ -25,6 +26,9 @@ log = logging.getLogger(__name__)
 SIN_PAYPAL = "Ahora mismo no se puede pagar con PayPal. Elige otra forma de pago o inténtalo más tarde."
 NO_RESPONDE = "PayPal no responde. No cierres esta página y vuelve a intentarlo en un momento."
 RECHAZADO = "PayPal no ha aceptado el pago y no se te ha cobrado nada. Prueba con otra tarjeta o cuenta."
+
+# Una captura que no contestó puede llegar a cobrarse un poco después
+EN_VUELO = timedelta(minutes=10)
 
 
 @cache
@@ -66,9 +70,11 @@ def anotar(
     return pago
 
 
-def abrir_orden(db: Session, id_pedido: int, referencia: str, monto: Decimal, moneda: str) -> Pago:
+def abrir_orden(
+    db: Session, id_pedido: int, referencia: str, monto: Decimal, moneda: str, intento: int
+) -> Pago:
     try:
-        orden = _pasarela().crear_orden(referencia, monto, moneda)
+        orden = _pasarela().crear_orden(referencia, monto, moneda, f"orden-{referencia}-{intento}")
     except PasarelaNoDisponible as error:
         log.exception("No se pudo crear la orden del pedido %s", referencia)
         raise ServicioNoDisponible(SIN_PAYPAL) from error
@@ -78,32 +84,55 @@ def abrir_orden(db: Session, id_pedido: int, referencia: str, monto: Decimal, mo
 
 
 def capturar(pago: Pago) -> EstadoPago:
-    """Cobra la orden. Repetirlo es inocuo: PayPal devuelve el cobro que ya hizo."""
+    """
+    Cobra la orden. Repetirlo tras un corte es inocuo: PayPal devuelve el cobro que ya hizo.
+
+    También cuando falla deja anotado en el pago lo que se sabe: quien llama tiene que guardarlo.
+    """
+    # Tras un rechazo cambia `actualizado`: con la misma clave PayPal repetiría la negativa
+    clave = f"captura-{pago.orden}-{pago.actualizado.timestamp():.3f}"
     try:
-        cobro = _pasarela().capturar(pago.orden or "")
+        cobro = _pasarela().capturar(pago.orden or "", clave)
+        if cobro.situacion == Situacion.sin_cobrar:
+            raise PasarelaNoDisponible("PayPal aceptó la captura y no dice en qué quedó")
     except CobroRechazado as error:
-        raise PagoRechazado(RECHAZADO) from error
+        _anotar_rechazo(pago, cerrada=error.orden_cerrada)
+        raise PagoRechazado(RECHAZADO, motivo="otra_orden" if error.orden_cerrada else "rechazado") from error
     except PasarelaNoDisponible as error:
         log.exception("No se pudo capturar la orden %s", pago.orden)
+        pago.sin_respuesta = ahora()
         raise ServicioNoDisponible(NO_RESPONDE) from error
     return _aplicar(pago, cobro)
 
 
+def _anotar_rechazo(pago: Pago, *, cerrada: bool) -> None:
+    pago.sin_respuesta, pago.actualizado = None, ahora()
+    if cerrada:
+        pago.estado = EstadoPago.anulado
+
+
 def comprobar(pago: Pago) -> EstadoPago:
-    """Pregunta cómo está una orden sin cobrarla. `PasarelaNoDisponible` si no hay respuesta."""
+    """
+    Pregunta cómo está una orden, sin cobrarla. `creado` es que seguro que no se ha cobrado.
+
+    `PasarelaNoDisponible` si no se puede saber: no hay respuesta, o se pidió cobrarla hace tan poco
+    que PayPal todavía puede estar en ello.
+    """
     disponible = pasarela()
     if disponible is None:
         raise PasarelaNoDisponible("La tienda ya no tiene PayPal configurado")
     try:
-        return _aplicar(pago, disponible.consultar(pago.orden or ""))
+        cobro = disponible.consultar(pago.orden or "")
     except CobroRechazado:
-        return EstadoPago(pago.estado)
+        return EstadoPago.creado
+    if cobro.situacion != Situacion.sin_cobrar:
+        return _aplicar(pago, cobro)
+    if pago.sin_respuesta and ahora() - pago.sin_respuesta < EN_VUELO:
+        raise PasarelaNoDisponible("La captura puede seguir en curso")
+    return EstadoPago.creado
 
 
 def _aplicar(pago: Pago, cobro: Cobro) -> EstadoPago:
-    if cobro.situacion == Situacion.sin_cobrar:
-        return EstadoPago(pago.estado)
-    pago.captura, pago.actualizado = cobro.captura, ahora()
     cuadra = cobro.monto == pago.monto and cobro.moneda == pago.moneda
     if not cuadra:
         log.error(
@@ -116,4 +145,6 @@ def _aplicar(pago: Pago, cobro: Cobro) -> EstadoPago:
         )
     cobrado = cobro.situacion == Situacion.cobrado and cuadra
     pago.estado = EstadoPago.cobrado if cobrado else EstadoPago.en_revision
+    pago.captura, pago.sin_respuesta, pago.actualizado = cobro.captura, None, ahora()
+    pago.monto, pago.moneda = cobro.monto or pago.monto, cobro.moneda or pago.moneda
     return EstadoPago(pago.estado)

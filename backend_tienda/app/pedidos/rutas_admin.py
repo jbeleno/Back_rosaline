@@ -9,7 +9,7 @@ from ..nucleo.paginacion import Listado, Pagina
 from ..nucleo.reloj import hoy_en_la_tienda
 from ..nucleo.tipos import UNA_LINEA
 from ..usuarios.identidad import Admin
-from . import consultas, correos, estados, tablero
+from . import cobro, consultas, correos, estados, tablero
 from .esquemas import Contacto, NuevoEstado, Pedido, PedidoDeTienda, Tablero
 from .modelos import Atencion, EstadoPedido
 
@@ -40,11 +40,17 @@ def listar(
 def cambiar_estado(
     codigo: str, datos: NuevoEstado, quien: Admin, db: Sesion, despues: BackgroundTasks
 ) -> Pedido:
-    """Entregarlo lo da por cobrado; cancelarlo devuelve las existencias."""
+    """
+    Entregarlo lo da por cobrado; cancelarlo devuelve las existencias.
+
+    Si estaba esperando a PayPal, antes le pregunta: 503 si no se puede saber si lo cobró.
+    """
     pedido = consultas.bloquear(db, codigo)
+    cobro.aclarar(db, pedido)
+    antes = EstadoPedido(pedido.estado)
     estados.cambiar(db, pedido, datos.estado, quien.id_usuario, datos.nota)
     db.commit()
-    if mensaje := correos.de_estado(pedido):
+    if estados.avanza(antes, datos.estado) and (mensaje := correos.de_estado(pedido)):
         despues.add_task(correos.enviar, mensaje)
     return _completo(db, codigo)
 

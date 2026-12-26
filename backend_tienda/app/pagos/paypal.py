@@ -1,12 +1,13 @@
 """Cliente de la API de órdenes de PayPal (v2)."""
 
 import base64
+import http.client
 import json
 import threading
 import time
 import urllib.error
 import urllib.request
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..nucleo.ajustes import ajustes
@@ -16,6 +17,8 @@ from .pasarela import Cobro, CobroRechazado, PasarelaNoDisponible, Situacion
 SEGUNDOS = 10
 RECHAZOS = {"INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED", "ORDER_NOT_APPROVED", "PAYER_CANNOT_PAY"}
 RETENIDOS = {"PENDING"}
+SIN_AUTORIZAR = 401
+NO_EXISTE = 404
 
 
 class ErrorDePayPal(Exception):
@@ -32,8 +35,8 @@ def _pedir(ruta: str, cabeceras: dict[str, str], datos: bytes | None = None) -> 
             return json.load(respuesta)
     except urllib.error.HTTPError as error:
         raise ErrorDePayPal(error.code, _motivos(error)) from error
-    except (OSError, ValueError) as error:
-        raise PasarelaNoDisponible(str(error)) from error
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise PasarelaNoDisponible(repr(error)) from error
 
 
 def _motivos(error: urllib.error.HTTPError) -> set[str]:
@@ -49,7 +52,7 @@ class PayPal:
         self._caduca = 0.0
         self._turno = threading.Lock()
 
-    def crear_orden(self, referencia: str, monto: Decimal, moneda: str) -> str:
+    def crear_orden(self, referencia: str, monto: Decimal, moneda: str, clave: str) -> str:
         cuerpo = {
             "intent": "CAPTURE",
             "purchase_units": [
@@ -61,13 +64,13 @@ class PayPal:
             ],
         }
         try:
-            return str(self._autorizada("/v2/checkout/orders", cuerpo, f"orden-{referencia}")["id"])
+            return str(self._autorizada("/v2/checkout/orders", cuerpo, clave)["id"])
         except (ErrorDePayPal, KeyError) as error:
             raise PasarelaNoDisponible(str(error)) from error
 
-    def capturar(self, orden: str) -> Cobro:
+    def capturar(self, orden: str, clave: str) -> Cobro:
         try:
-            return _leer(self._autorizada(f"/v2/checkout/orders/{orden}/capture", {}, f"captura-{orden}"))
+            return _leer(self._autorizada(f"/v2/checkout/orders/{orden}/capture", {}, clave))
         except ErrorDePayPal as error:
             if "ORDER_ALREADY_CAPTURED" in error.motivos:
                 return self.consultar(orden)
@@ -79,22 +82,33 @@ class PayPal:
         try:
             return _leer(self._autorizada(f"/v2/checkout/orders/{orden}"))
         except ErrorDePayPal as error:
-            if error.estado == 404:
+            if error.estado == NO_EXISTE:
                 return Cobro(Situacion.sin_cobrar)
             raise PasarelaNoDisponible(str(error)) from error
 
     def _autorizada(self, ruta: str, cuerpo: dict[str, Any] | None = None, clave: str = "") -> Any:
-        cabeceras = {"Authorization": f"Bearer {self._vigente()}", "Content-Type": "application/json"}
-        if clave:
-            # Repetir la petición con la misma clave devuelve el resultado de la primera
-            cabeceras["PayPal-Request-Id"] = clave
-        return _pedir(ruta, cabeceras, None if cuerpo is None else json.dumps(cuerpo).encode())
+        datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+        cabeceras = {"Content-Type": "application/json"} | ({"PayPal-Request-Id": clave} if clave else {})
+        token = self._vigente()
+        try:
+            return _pedir(ruta, cabeceras | {"Authorization": f"Bearer {token}"}, datos)
+        except ErrorDePayPal as error:
+            if error.estado != SIN_AUTORIZAR:
+                raise
+            self._descartar(token)
+        return _pedir(ruta, cabeceras | {"Authorization": f"Bearer {self._vigente()}"}, datos)
 
     def _vigente(self) -> str:
         with self._turno:
             if time.monotonic() >= self._caduca:
                 self._renovar()
             return self._token
+
+    def _descartar(self, token: str) -> None:
+        """PayPal puede revocarlo antes de tiempo. Si otro hilo ya lo cambió, vale el nuevo."""
+        with self._turno:
+            if self._token == token:
+                self._caduca = 0.0
 
     def _renovar(self) -> None:
         conf = ajustes()
@@ -113,6 +127,13 @@ class PayPal:
 
 
 def _leer(orden: Any) -> Cobro:
+    try:
+        return _cobro_de(orden)
+    except (KeyError, TypeError, AttributeError, InvalidOperation) as error:
+        raise PasarelaNoDisponible(f"PayPal respondió algo que no se entiende: {error!r}") from error
+
+
+def _cobro_de(orden: Any) -> Cobro:
     """Una orden nuestra tiene una sola unidad y, si se cobra, una sola captura que valga."""
     capturas = [
         captura
@@ -129,5 +150,5 @@ def _leer(orden: Any) -> Cobro:
                 str(captura["amount"]["currency_code"]),
             )
     if capturas:
-        raise CobroRechazado(f"PayPal dejó la captura en {capturas[-1].get('status')}")
+        raise CobroRechazado(f"PayPal dejó la captura en {capturas[-1].get('status')}", orden_cerrada=True)
     return Cobro(Situacion.sin_cobrar)

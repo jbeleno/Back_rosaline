@@ -9,7 +9,7 @@ import asyncio
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..nucleo.ajustes import ajustes
@@ -17,14 +17,14 @@ from ..nucleo.base_datos import SessionLocal
 from ..nucleo.reloj import ahora
 from ..pagos.pasarela import PasarelaNoDisponible
 from ..usuarios import intentos
-from . import cobro, estados
+from . import cobro, correos, estados
 from .modelos import EstadoPedido, Pedido
 
 log = logging.getLogger(__name__)
 
 NOTA = "No se pagó a tiempo"
 REINTENTO = timedelta(minutes=5)
-# Una orden de PayPal sin cobrar caduca a las tres horas: pasado el doble ya no hay nada que esperar
+# Una orden de PayPal sin cobrar caduca a las tres horas: pasado el doble, seguir preguntando no sirve
 SIN_ESPERANZA = timedelta(hours=6)
 
 
@@ -42,23 +42,47 @@ def _siguiente(db: Session) -> Pedido | None:
 def _resolver(db: Session, pedido: Pedido) -> None:
     try:
         cobrado = cobro.comprobar(db, pedido)
-    except PasarelaNoDisponible:
+    except PasarelaNoDisponible as error:
         if ahora() - pedido.fecha_pedido < SIN_ESPERANZA:
+            log.warning("El pedido %s se revisará más tarde: %s", pedido.codigo, error)
             pedido.reserva_expira = ahora() + REINTENTO
-            log.warning("PayPal no responde: el pedido %s se revisará más tarde", pedido.codigo)
-            return
-        cobrado = False
+        else:
+            log.error(
+                "No hay forma de saber si PayPal cobró el pedido %s: que lo mire la tienda", pedido.codigo
+            )
+            cobro.dejar_en_revision(pedido)
+        return
     if cobrado:
         log.warning("El pedido %s estaba cobrado y sin apuntar", pedido.codigo)
     else:
         estados.cancelar(db, pedido, nota=NOTA)
 
 
+def _revisar(db: Session, pedido: Pedido) -> None:
+    codigo = pedido.codigo
+    try:
+        _resolver(db, pedido)
+        db.commit()
+    except Exception:
+        # Un pedido que falla se aparta un rato: detrás esperan los demás
+        log.exception("No se pudo revisar el pedido %s", codigo)
+        db.rollback()
+        db.execute(
+            update(Pedido)
+            .where(Pedido.codigo == codigo, Pedido.reserva_expira.is_not(None))
+            .values(reserva_expira=ahora() + REINTENTO)
+        )
+        db.commit()
+        return
+    if pedido.estado == EstadoPedido.confirmado and (mensaje := correos.de_estado(pedido)):
+        db.commit()
+        correos.enviar(mensaje)
+
+
 def liberar_vencidas(db: Session) -> int:
     revisados = 0
     while pedido := _siguiente(db):
-        _resolver(db, pedido)
-        db.commit()
+        _revisar(db, pedido)
         revisados += 1
     return revisados
 

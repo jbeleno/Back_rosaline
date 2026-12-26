@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Self
 
@@ -23,6 +24,12 @@ class PayPalFalso:
         self.estado_de_captura = "COMPLETED"
         self.cobrar_de_menos = False
         self.tarda = 0.0
+        self.cobra_tarde = False
+        self.captura_sin_importe = False
+        self.tokens = 0
+        self.token_valido = ""
+        self.claves: set[str] = set()
+        self._rechazadas: set[str] = set()
         self._turno = threading.Lock()
         self._servidor = ThreadingHTTPServer(("127.0.0.1", 0), self._manejador())
 
@@ -42,36 +49,56 @@ class PayPalFalso:
         monkeypatch.setattr(ajustes(), "paypal_api_url", f"http://127.0.0.1:{self._servidor.server_port}")
         pasarela.cache_clear()
 
-    def responder(self, metodo: str, ruta: str, cuerpo: bytes) -> tuple[int, dict[str, Any]]:
+    def responder(
+        self, metodo: str, ruta: str, cuerpo: bytes, cabeceras: Message
+    ) -> tuple[int, dict[str, Any]]:
         self.peticiones.append(f"{metodo} {ruta}")
         if self.caido:
             return 503, {"name": "SERVICE_UNAVAILABLE"}
         if ruta == "/v1/oauth2/token":
-            return 200, {"access_token": "token", "expires_in": 32400}
+            self.tokens += 1
+            self.token_valido = f"token-{self.tokens}"
+            return 200, {"access_token": self.token_valido, "expires_in": 32400}
+        if cabeceras["Authorization"] != f"Bearer {self.token_valido}":
+            return 401, {"error": "invalid_token"}
+        clave = cabeceras.get("PayPal-Request-Id", "")
+        if clave in self._rechazadas:
+            return 422, {"details": [{"issue": "INSTRUMENT_DECLINED"}]}
+        self.claves |= {clave} - {""}
         partes = ruta.split("/")
         if ruta == "/v2/checkout/orders":
             return self._crear(json.loads(cuerpo))
         orden = self.ordenes.get(partes[4])
         if orden is None:
             return 404, {"name": "RESOURCE_NOT_FOUND", "details": [{"issue": "INVALID_RESOURCE_ID"}]}
-        return self._capturar(orden) if partes[-1] == "capture" else (200, orden)
+        return self._capturar(orden, clave) if partes[-1] == "capture" else (200, orden)
 
     def _crear(self, cuerpo: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         orden = {"id": f"ORDEN{len(self.ordenes) + 1}", "status": "CREATED", **cuerpo}
         self.ordenes[orden["id"]] = orden
         return 201, orden
 
-    def _capturar(self, orden: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    def cobrar(self, orden: dict[str, Any]) -> None:
+        """Lo que hace PayPal por su cuenta con una captura que ya había recibido."""
+        self.cobra_tarde = False
+        self._capturar(orden, "")
+
+    def _capturar(self, orden: dict[str, Any], clave: str) -> tuple[int, dict[str, Any]]:
         time.sleep(self.tarda)
+        if self.cobra_tarde:
+            return 504, {}
         with self._turno:
             unidad = orden["purchase_units"][0]
             if "payments" in unidad:
                 return 422, {"details": [{"issue": "ORDER_ALREADY_CAPTURED"}]}
             if self.rechazar:
+                self._rechazadas.add(clave)
                 return 422, {"details": [{"issue": "INSTRUMENT_DECLINED"}]}
             self.capturas_hechas += 1
             importe = dict(unidad["amount"], value="0.01") if self.cobrar_de_menos else unidad["amount"]
             captura = {"id": f"CAP-{orden['id']}", "status": self.estado_de_captura, "amount": importe}
+            if self.captura_sin_importe:
+                del captura["amount"]
             unidad["payments"] = {"captures": [captura]}
             orden["status"] = "COMPLETED"
         if self.cortar_tras_cobrar:
@@ -83,7 +110,7 @@ class PayPalFalso:
         class Manejador(BaseHTTPRequestHandler):
             def _atender(self) -> None:
                 cuerpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                estado, datos = falso.responder(self.command, self.path, cuerpo)
+                estado, datos = falso.responder(self.command, self.path, cuerpo, self.headers)
                 salida = json.dumps(datos).encode()
                 self.send_response(estado)
                 self.send_header("Content-Length", str(len(salida)))

@@ -86,13 +86,13 @@ def seguir(codigo: str, quien: QuizasQuien, db: Sesion) -> Pedido:
 
 @rutas.post("/pedidos/{codigo}/cancelar", summary="Cancelar un pedido sin pagar")
 def cancelar(codigo: str, quien: QuizasQuien, db: Sesion, despues: BackgroundTasks) -> Pedido:
+    """Si PayPal ya lo había cobrado no se cancela: devuelve el pedido, que sigue adelante."""
     pedido = consultas.por_codigo(db, codigo)
     if pedido.id_cliente is not None and not consultas.es_suyo(db, pedido, quien):
         raise SinPermiso("Entra en la cuenta con la que lo compraste para cancelarlo")
-    era_pendiente = pedido.estado == modelos.EstadoPedido.pendiente
-    cancelado = cobro.cancelar(db, codigo, quien.id_usuario if quien else None)
-    if not era_pendiente:
-        _avisar(cancelado, despues)
+    pedido, hay_noticia = cobro.cancelar(db, codigo, quien.id_usuario if quien else None)
+    if hay_noticia:
+        _avisar(pedido, despues)
     return _completo(db, codigo, quien)
 
 
@@ -104,7 +104,12 @@ def abrir_orden(codigo: str, db: Sesion) -> OrdenDePago:
 
 @rutas.post("/pedidos/{codigo}/paypal/captura", summary="Cobrar lo que se aprobó en PayPal")
 def capturar(codigo: str, quien: QuizasQuien, db: Sesion, despues: BackgroundTasks) -> Pedido:
-    """Se puede repetir sin cobrar dos veces. 402 si PayPal no aceptó el pago."""
+    """
+    Se puede repetir sin cobrar dos veces.
+
+    402 si PayPal no aceptó el pago: con `motivo` `rechazado` se reintenta sobre la misma orden y con
+    `otra_orden` hay que pedir una nueva.
+    """
     pedido, recien_cobrado = cobro.capturar(db, codigo)
     if recien_cobrado:
         _avisar(pedido, despues)

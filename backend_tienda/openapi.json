@@ -904,6 +904,7 @@
           "Pedidos"
         ],
         "summary": "Cancelar un pedido sin pagar",
+        "description": "Si PayPal ya lo había cobrado no se cancela: devuelve el pedido, que sigue adelante.",
         "operationId": "pedidos_rutas_cancelar",
         "security": [
           {
@@ -994,7 +995,7 @@
           "Pedidos"
         ],
         "summary": "Cobrar lo que se aprobó en PayPal",
-        "description": "Se puede repetir sin cobrar dos veces. 402 si PayPal no aceptó el pago.",
+        "description": "Se puede repetir sin cobrar dos veces.\n\n402 si PayPal no aceptó el pago: con `motivo` `rechazado` se reintenta sobre la misma orden y con\n`otra_orden` hay que pedir una nueva.",
         "operationId": "pedidos_rutas_capturar",
         "security": [
           {
@@ -1228,7 +1229,7 @@
           "Administración: pedidos"
         ],
         "summary": "Cambiar el estado de un pedido",
-        "description": "Entregarlo lo da por cobrado; cancelarlo devuelve las existencias.",
+        "description": "Entregarlo lo da por cobrado; cancelarlo devuelve las existencias.\n\nSi estaba esperando a PayPal, antes le pregunta: 503 si no se puede saber si lo cobró.",
         "operationId": "pedidos_rutas_admin_cambiar_estado",
         "security": [
           {

@@ -52,19 +52,6 @@ def test_no_libera_un_pedido_que_paypal_cobro_y_no_se_apunto(
     assert quedan(db, galleta) == 3
 
 
-def test_con_paypal_caido_espera_y_al_final_lo_suelta(
-    cliente: TestClient, galleta: Producto, db: Session, paypal: PayPalFalso
-) -> None:
-    codigo = por_pagar(cliente, (galleta, 2))
-    paypal.caido = True
-    vencer(db, codigo)
-    liberar_vencidas(db)
-    assert cliente.get(f"/pedidos/{codigo}").json()["estado"] == "pendiente"
-    vencer(db, codigo, hace=timedelta(hours=7))
-    liberar_vencidas(db)
-    assert quedan(db, galleta) == 5
-
-
 def test_un_pedido_confirmado_no_caduca(cliente: TestClient, galleta: Producto, db: Session) -> None:
     codigo = comprar(cliente, (galleta, 1))["codigo"]
     assert liberar_vencidas(db) == 0

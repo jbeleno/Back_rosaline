@@ -52,5 +52,7 @@ class Pago(Base):
     # Identificadores de PayPal
     orden: Mapped[str | None] = mapped_column(String(64))
     captura: Mapped[str | None] = mapped_column(String(64))
+    # Cuándo se pidió cobrar sin saber en qué quedó
+    sin_respuesta: Mapped[datetime | None]
     creado: Mapped[datetime]
     actualizado: Mapped[datetime]

@@ -19,7 +19,8 @@ def bloquear(db: Session, cantidades: Mapping[int, int]) -> dict[int, Producto]:
             .join(Producto.categoria)
             .where(Producto.id_producto.in_(cantidades), Producto.activo, Categoria.activa)
             .order_by(Producto.id_producto)
-            .with_for_update(of=Producto)
+            # `key_share`: no choca con quien guarda en su carrito uno de estos productos
+            .with_for_update(of=Producto, key_share=True)
             .execution_options(populate_existing=True)
         )
     }

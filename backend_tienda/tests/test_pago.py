@@ -106,14 +106,14 @@ def test_cobrar_un_pedido_cancelado_no_cobra(
 
 
 def test_no_se_cancela_un_pedido_que_paypal_ya_cobro(
-    cliente: TestClient, galleta: Producto, db: Session, paypal: PayPalFalso
+    cliente: TestClient, galleta: Producto, db: Session, paypal: PayPalFalso, buzon: list[Mensaje]
 ) -> None:
     codigo = por_pagar(cliente, (galleta, 1))
     paypal.cortar_tras_cobrar = True
     capturar(cliente, codigo)
     respuesta = cliente.post(f"/pedidos/{codigo}/cancelar")
-    assert (respuesta.status_code, respuesta.json()["motivo"]) == (409, "pagado")
-    assert cliente.get(f"/pedidos/{codigo}").json()["pagado"] is True
+    assert (respuesta.json()["estado"], respuesta.json()["pagado"]) == ("confirmado", True)
+    assert [mensaje.asunto.split(" (")[0] for mensaje in buzon] == ["Hemos recibido tu pedido"]
     assert quedan(db, galleta) == 4
 
 

@@ -222,6 +222,7 @@ def _pagos() -> None:
         sa.Column("moneda", sa.String(3), nullable=False),
         sa.Column("orden", sa.String(64)),
         sa.Column("captura", sa.String(64)),
+        sa.Column("sin_respuesta", sa.TIMESTAMP(timezone=True)),
         sa.Column("creado", sa.TIMESTAMP(timezone=True), nullable=False),
         sa.Column("actualizado", sa.TIMESTAMP(timezone=True), nullable=False),
         sa.UniqueConstraint("orden", name="uq_pagos_orden"),

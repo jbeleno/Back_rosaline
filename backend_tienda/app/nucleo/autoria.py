@@ -14,6 +14,11 @@ CAMPOS = ("usuario_id", "usuario_email", "ip", "endpoint")
 ANOTAR = text("SELECT " + ", ".join(f"set_config('app.{campo}', :{campo}, true)" for campo in CAMPOS))
 
 
+def origen(db: Session) -> dict[str, Any]:
+    """Para una tarea de fondo: su sesión es otra y no sabe de qué petición viene."""
+    return {campo: db.info[campo] for campo in CAMPOS if campo in db.info}
+
+
 def _anotar(db: Session) -> None:
     transaccion = db.get_transaction()
     if not db.info or db.info.get("anotada") is transaccion:

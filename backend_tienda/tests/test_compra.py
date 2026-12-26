@@ -7,11 +7,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.catalogo.modelos import Producto
+from app.catalogo.modelos import Categoria, Producto
 from app.nucleo.ajustes import ajustes
 from app.pedidos.modelos import Pedido
 
-from .datos import Mensaje, Persona, compra, comprar, quedan
+from .datos import Mensaje, Persona, compra, comprar, producto, quedan
+from .paypal_falso import PayPalFalso
 
 
 def test_comprar_sin_cuenta_y_seguir_el_pedido(
@@ -131,6 +132,33 @@ def test_no_se_acumulan_pedidos_sin_pagar(cliente: TestClient, galleta: Producto
         comprar(cliente, (galleta, 1))
     cuarto = cliente.post("/pedidos", json=compra(cliente, (galleta, 1)))
     assert (cuarto.status_code, "3 pedidos" in cuarto.json()["detail"]) == (400, True)
+
+
+def test_los_que_esperan_a_paypal_tambien_cuentan(
+    cliente: TestClient, galleta: Producto, paypal: PayPalFalso
+) -> None:
+    for _ in range(3):
+        comprar(cliente, (galleta, 1), metodo_pago="paypal")
+    assert cliente.post("/pedidos", json=compra(cliente, (galleta, 1))).status_code == 400
+
+
+def test_quien_usa_un_correo_ajeno_ni_le_gasta_los_pedidos_ni_sabe_si_los_tiene(
+    cliente: TestClient, laura: Persona, db: Session, categoria: Categoria
+) -> None:
+    brownie = producto(db, categoria, "Brownie", "3.00", existencias=9)
+    for navegador in (laura.navegador, cliente):
+        for _ in range(3):
+            comprar(navegador, (brownie, 1), correo=laura.correo)
+        assert navegador.post("/pedidos", json=compra(navegador, (brownie, 1), correo=laura.correo)).is_error
+
+
+def test_comprar_quita_del_carrito_solo_lo_comprado(
+    laura: Persona, galleta: Producto, torta: Producto
+) -> None:
+    lineas = [{"id_producto": producto.id_producto, "cantidad": 1} for producto in (galleta, torta)]
+    laura.navegador.put("/carrito", json=lineas)
+    comprar(laura.navegador, (galleta, 1))
+    assert laura.navegador.get("/carrito").json() == [{"id_producto": torta.id_producto, "cantidad": 1}]
 
 
 def test_la_tienda_puede_no_admitir_el_pago_al_recibir(

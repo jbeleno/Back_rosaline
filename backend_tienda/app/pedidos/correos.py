@@ -38,12 +38,16 @@ def _noticia(pedido: Pedido) -> tuple[str, str] | None:
 
 
 def de_estado(pedido: Pedido) -> Correo | None:
-    """El correo que toca por el estado en que está, listo para enviar sin volver a la base."""
+    """
+    El correo que toca por el estado en que está, listo para enviar sin volver a la base.
+
+    No lleva nada escrito por quien compró: la dirección pudo ponerla cualquiera.
+    """
     noticia = _noticia(pedido)
     if noticia is None or not pedido.correo:
         return None
     asunto, frase = noticia
-    parrafos = [f"Hola, {pedido.nombre}:", frase]
+    parrafos = ["Hola:", frase]
     if pedido.estado != EstadoPedido.cancelado:
         parrafos.append("\n".join(f"{linea.cantidad} × {linea.nombre}" for linea in pedido.lineas))
         if pedido.entrega_fecha and pedido.entrega_desde and pedido.entrega_hasta:

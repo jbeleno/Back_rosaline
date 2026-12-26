@@ -2,8 +2,6 @@
 
 from sqlalchemy.orm import Session
 
-from ..carritos import servicio as carritos
-from ..clientes.modelos import Cliente
 from ..nucleo.errores import Conflicto
 from ..nucleo.reloj import ahora
 from ..pagos import servicio as pagos
@@ -23,6 +21,12 @@ SIGUIENTES: dict[EstadoPedido, set[EstadoPedido]] = {
 }
 
 
+def avanza(antes: EstadoPedido, despues: EstadoPedido) -> bool:
+    """Falso cuando la tienda deshace un paso."""
+    orden = list(EstadoPedido)
+    return orden.index(despues) > orden.index(antes)
+
+
 def anotar(
     db: Session, pedido: Pedido, estado: EstadoPedido, id_usuario: int | None, nota: str | None
 ) -> None:
@@ -36,19 +40,16 @@ def anotar(
     )
 
 
-def confirmar(db: Session, pedido: Pedido, id_usuario: int | None = None, nota: str | None = None) -> None:
-    anotar(db, pedido, EstadoPedido.confirmado, id_usuario, nota)
-    cliente = db.get(Cliente, pedido.id_cliente) if pedido.id_cliente else None
-    if cliente:
-        carritos.vaciar(db, cliente.id_usuario)
+def _cerrar_ordenes(pedido: Pedido) -> None:
+    for pago in pedido.pagos:
+        if pago.estado == EstadoPago.creado:
+            pago.estado, pago.actualizado = EstadoPago.anulado, ahora()
 
 
 def cancelar(db: Session, pedido: Pedido, id_usuario: int | None = None, nota: str | None = None) -> None:
     """Devuelve las existencias. Lo ya cobrado no se toca: queda señalado para devolverlo a mano."""
     existencias.devolver(db, pedido)
-    for pago in pedido.pagos:
-        if pago.estado == EstadoPago.creado:
-            pago.estado, pago.actualizado = EstadoPago.anulado, ahora()
+    _cerrar_ordenes(pedido)
     anotar(db, pedido, EstadoPedido.cancelado, id_usuario, nota)
 
 
@@ -70,7 +71,7 @@ def _entregar(db: Session, pedido: Pedido, id_usuario: int, nota: str | None) ->
 
 
 def cambiar(db: Session, pedido: Pedido, nuevo: EstadoPedido, id_usuario: int, nota: str | None) -> None:
-    """Un cambio hecho por la tienda."""
+    """Un cambio hecho por la tienda. Si estaba sin pagar, antes hay que pasar por `cobro.aclarar`."""
     actual = EstadoPedido(pedido.estado)
     if nuevo not in SIGUIENTES[actual] or (
         nuevo == EstadoPedido.en_camino and pedido.modalidad != Modalidad.domicilio
@@ -85,7 +86,8 @@ def cambiar(db: Session, pedido: Pedido, nuevo: EstadoPedido, id_usuario: int, n
         for pago in pedido.pagos:
             if pago.estado == EstadoPago.en_revision:
                 pago.estado, pago.actualizado = EstadoPago.cobrado, ahora()
-        confirmar(db, pedido, id_usuario, nota)
+        _cerrar_ordenes(pedido)
+        anotar(db, pedido, nuevo, id_usuario, nota)
     else:
         anotar(db, pedido, nuevo, id_usuario, nota)
 

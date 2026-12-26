@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -16,8 +16,12 @@ def leer(db: Session, id_usuario: int) -> Sequence[LineaCarrito]:
     ).all()
 
 
-def vaciar(db: Session, id_usuario: int) -> None:
-    db.execute(delete(LineaCarrito).where(LineaCarrito.id_usuario == id_usuario))
+def quitar(db: Session, id_usuario: int, productos: Collection[int]) -> None:
+    db.execute(
+        delete(LineaCarrito).where(
+            LineaCarrito.id_usuario == id_usuario, LineaCarrito.id_producto.in_(productos)
+        )
+    )
 
 
 def reemplazar(db: Session, id_usuario: int, lineas: list[Linea]) -> Sequence[LineaCarrito]:
@@ -26,7 +30,7 @@ def reemplazar(db: Session, id_usuario: int, lineas: list[Linea]) -> Sequence[Li
     # Dos pestañas guardando a la vez: de una en una
     db.execute(select(func.pg_advisory_xact_lock(CERROJO, id_usuario)))
     existen = db.scalars(select(Producto.id_producto).where(Producto.id_producto.in_(cantidades))).all()
-    vaciar(db, id_usuario)
+    db.execute(delete(LineaCarrito).where(LineaCarrito.id_usuario == id_usuario))
     db.add_all(
         LineaCarrito(id_usuario=id_usuario, id_producto=producto, cantidad=cantidades[producto])
         for producto in existen
