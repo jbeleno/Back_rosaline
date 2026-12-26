@@ -80,10 +80,13 @@ def test_un_producto_retirado_no_se_vende(cliente: TestClient, galleta: Producto
     assert respuesta.json()["problemas"] == [{"id_producto": galleta.id_producto, "quedan": 0}]
 
 
-def test_lo_que_va_por_encargo_no_gasta_existencias(
-    cliente: TestClient, torta: Producto, db: Session
+def test_lo_que_va_por_encargo_no_gasta_existencias_ni_las_devuelve(
+    laura: Persona, torta: Producto, db: Session
 ) -> None:
-    comprar(cliente, (torta, 3))
+    pedido = comprar(laura.navegador, (torta, 3))
+    assert quedan(db, torta) == 0
+    cancelado = laura.navegador.post(f"/pedidos/{pedido['codigo']}/cancelar")
+    assert cancelado.json()["estado"] == "cancelado"
     assert quedan(db, torta) == 0
 
 
