@@ -57,7 +57,7 @@ sequenceDiagram
 - **No cobrar dos veces.** El pedido queda bloqueado durante la captura, la petición a PayPal lleva clave de idempotencia y un índice único impide dos pagos cobrados en un pedido. El precio es que una captura lenta (10 s como mucho) ocupa una conexión.
 - **Doble clic.** El navegador manda una `clave` por compra; repetirla devuelve el mismo pedido.
 - **Orden de los bloqueos.** Productos por id y luego la franja, siempre igual, para que dos compras no se esperen entre sí.
-- **Lo dudoso se para.** Un pago retenido o que no cuadra deja el pedido `pendiente` y sin caducidad, señalado en el tablero para que lo mire la tienda. Las devoluciones se hacen en PayPal, a mano.
+- **Lo dudoso se para.** Un pago retenido o que no cuadra deja el pedido `pendiente` y sin caducidad, señalado en el tablero para que lo mire la tienda. Al cancelar algo ya pagado, el tablero avisa de que hay dinero por devolver; se devuelve en PayPal a mano y se apunta en el pedido.
 
 Vitrina y encargo se distinguen por `dias_antelacion`: con 0, vender descuenta existencias; con más, lo que limita es la antelación y el cupo de cada franja.
 
