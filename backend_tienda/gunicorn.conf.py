@@ -22,7 +22,7 @@ APP_DIR = Path(__file__).resolve().parent
 DEFAULT_SOCKET = "unix:/run/fastapi-ecommerce/fastapi-ecommerce.sock"
 bind = os.getenv("GUNICORN_BIND", DEFAULT_SOCKET)
 workers = int(os.getenv("GUNICORN_WORKERS", (multiprocessing.cpu_count() * 2) + 1))
-worker_class = "uvicorn.workers.UvicornWorker"
+worker_class = "uvicorn_worker.UvicornWorker"
 timeout = int(os.getenv("GUNICORN_TIMEOUT", "120"))
 graceful_timeout = int(os.getenv("GUNICORN_GRACEFUL_TIMEOUT", "30"))
 keepalive = int(os.getenv("GUNICORN_KEEPALIVE", "5"))
@@ -30,8 +30,8 @@ keepalive = int(os.getenv("GUNICORN_KEEPALIVE", "5"))
 max_requests = int(os.getenv("GUNICORN_MAX_REQUESTS", "1000"))
 max_requests_jitter = int(os.getenv("GUNICORN_MAX_REQUESTS_JITTER", "50"))
 
-errorlog = os.getenv("GUNICORN_ERRORLOG", f"/var/log/fastapi-ecommerce/gunicorn-error.log")
-accesslog = os.getenv("GUNICORN_ACCESSLOG", f"/var/log/fastapi-ecommerce/gunicorn-access.log")
+errorlog = os.getenv("GUNICORN_ERRORLOG", "/var/log/fastapi-ecommerce/gunicorn-error.log")
+accesslog = os.getenv("GUNICORN_ACCESSLOG", "/var/log/fastapi-ecommerce/gunicorn-access.log")
 loglevel = os.getenv("GUNICORN_LOG_LEVEL", "info")
 
 # Ajustes recomendados para conexiones a PostgreSQL
