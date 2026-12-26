@@ -12,7 +12,9 @@ from sqlalchemy import CheckConstraint, Connection, text
 from alembic import command
 from app.modelos import Base
 from app.nucleo.ajustes import RAIZ
-from app.nucleo.base_datos import engine
+from app.nucleo.base_datos import SessionLocal, engine
+
+from .datos import persona
 
 VERSION_1 = "e5f6a7b8c9d0"
 DATOS = (Path(__file__).parent / "version_1.sql").read_text(encoding="utf-8")
@@ -55,7 +57,8 @@ def test_los_datos_de_la_version_1_se_conservan(base_antigua: Config) -> None:
         assert _filas(
             c,
             """SELECT id_pedido, estado, metodo_pago, modalidad, nombre, correo, subtotal::text, total::text,
-                moneda, (fecha_pedido AT TIME ZONE 'UTC')::text FROM pedidos ORDER BY 1""",
+                moneda, (fecha_pedido AT TIME ZONE 'UTC')::text
+                FROM pedidos WHERE id_pedido < 4 ORDER BY 1""",
         ) == [
             (
                 1,
@@ -101,15 +104,35 @@ def test_los_datos_de_la_version_1_se_conservan(base_antigua: Config) -> None:
             (1, "Vieja", 1, "3.00"),
             (3, "Oreo", 1, "3.50"),
         ]
-        assert _filas(c, "SELECT id_pedido, estado, orden, monto::text FROM pagos ORDER BY 1") == [
-            (1, "cobrado", "ORDEN-1", "10.00"),
-            (3, "en_revision", "ORDEN-3", "3.50"),
+        assert _filas(c, "SELECT id_pedido, metodo, estado, orden, monto::text FROM pagos ORDER BY 1") == [
+            (1, "paypal", "cobrado", "ORDEN-1", "10.00"),
+            (3, "paypal", "en_revision", "ORDEN-3", "3.50"),
+            (5, "paypal", "en_revision", None, "0.00"),
+            (6, "paypal", "cobrado", None, "0.00"),
+            (7, "tarjeta", "cobrado", None, "0.00"),
         ]
         assert _filas(c, "SELECT id_pedido, estado FROM historial_pedidos ORDER BY 1") == [
             (1, "entregado"),
             (2, "listo"),
             (3, "pendiente"),
+            (4, "confirmado"),
+            (5, "pendiente"),
+            (6, "confirmado"),
+            (7, "entregado"),
         ]
+
+
+def test_los_pedidos_abiertos_de_la_version_1_se_pueden_atender(base_antigua: Config) -> None:
+    command.upgrade(base_antigua, "head")
+    with SessionLocal() as db:
+        admin = persona(db, "admin@ejemplo.com", "admin").navegador
+
+    def avisados(atencion: str) -> set[str]:
+        pedidos = admin.get("/admin/pedidos", params={"atencion": atencion}).json()["datos"]
+        return {pedido["fecha_pedido"][:10] for pedido in pedidos}
+
+    assert avisados("atrasados") == {"2026-01-06", "2026-01-08", "2026-01-10"}
+    assert avisados("por_revisar") == {"2026-01-07", "2026-01-09"}
 
 
 def test_del_carrito_queda_el_ultimo_abierto_y_lo_demas_pasa_a_la_auditoria(base_antigua: Config) -> None:

@@ -11,18 +11,6 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 
-def migrar_sin_conexion() -> None:
-    """`alembic upgrade head --sql`: escribe el SQL sin conectarse."""
-    context.configure(
-        url=ajustes().database_url,
-        target_metadata=Base.metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
-    )
-    with context.begin_transaction():
-        context.run_migrations()
-
-
 def migrar() -> None:
     motor = create_engine(ajustes().database_url, poolclass=pool.NullPool)
     with motor.connect() as conexion:
@@ -32,6 +20,5 @@ def migrar() -> None:
 
 
 if context.is_offline_mode():
-    migrar_sin_conexion()
-else:
-    migrar()
+    raise SystemExit("Estas migraciones miran los datos antes de cambiarlos: hace falta conexión")
+migrar()

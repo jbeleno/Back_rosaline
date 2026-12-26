@@ -125,6 +125,8 @@ def _pedidos() -> None:
             metodo_pago = lower(coalesce(p.metodo_pago, 'PayPal')), estado = {_traducir("p.estado")}
         FROM clientes c JOIN usuarios u USING (id_usuario)
         WHERE c.id_cliente = p.id_cliente;
+        -- Sin PayPal de por medio no hay pago que esperar: se cobra al recibirlo
+        UPDATE pedidos SET estado = 'confirmado' WHERE estado = 'pendiente' AND metodo_pago <> 'paypal';
 
         UPDATE pedidos p SET subtotal = l.suma, total = l.suma
         FROM (SELECT x.id_pedido, coalesce(sum(d.cantidad * d.precio_unitario), 0) AS suma
@@ -233,13 +235,14 @@ def _pagos() -> None:
         ),
         sa.CheckConstraint("monto >= 0", name="check_pago_monto"),
     )
-    # Un pedido con orden de PayPal que seguía «pendiente» es uno que nadie llegó a verificar
+    # Uno de PayPal que seguía «pendiente» no lo llegó a verificar nadie: que lo mire la tienda.
+    # Los demás se cobraron antes de avanzar, y los de efectivo o tarjeta, al entregarlos.
     op.execute(
         """
         INSERT INTO pagos (id_pedido, metodo, estado, monto, moneda, orden, creado, actualizado)
         SELECT id_pedido, metodo_pago, CASE WHEN estado = 'pendiente' THEN 'en_revision' ELSE 'cobrado' END,
             total, moneda, paypal_order_id, fecha_pedido, fecha_pedido
-        FROM pedidos WHERE paypal_order_id IS NOT NULL ORDER BY id_pedido;
+        FROM pedidos WHERE metodo_pago = 'paypal' OR estado = 'entregado' ORDER BY id_pedido;
         ALTER TABLE pedidos DROP paypal_order_id;
         """
     )
