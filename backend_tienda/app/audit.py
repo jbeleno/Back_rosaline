@@ -3,73 +3,44 @@ Sistema de auditoría usando SQLAlchemy event listeners.
 Captura información del contexto (usuario, IP, endpoint) y actualiza los registros creados por triggers.
 """
 
-from datetime import datetime
-from sqlalchemy import event, text
+from contextvars import ContextVar
+
+from sqlalchemy import event, inspect, text
 from . import models
 
-# Contexto global para almacenar información de la request actual
-class AuditContext:
-    def __init__(self):
-        self.user_id = None
-        self.user_email = None
-        self.ip_address = None
-        self.endpoint = None
-        self.reset()
-    
-    def reset(self):
-        self.user_id = None
-        self.user_email = None
-        self.ip_address = None
-        self.endpoint = None
-
-# Contexto global (thread-local)
-audit_context = AuditContext()
+# ContextVar: cada request concurrente conserva su propio contexto
+_context: ContextVar[dict] = ContextVar("audit_context", default={})
 
 def set_audit_context(user_id=None, user_email=None, ip_address=None, endpoint=None):
     """Establece el contexto de auditoría para la request actual."""
-    audit_context.user_id = user_id
-    audit_context.user_email = user_email
-    audit_context.ip_address = ip_address
-    audit_context.endpoint = endpoint
+    _context.set({
+        "user_id": user_id,
+        "user_email": user_email,
+        "ip_address": ip_address,
+        "endpoint": endpoint,
+    })
 
 def clear_audit_context():
     """Limpia el contexto de auditoría."""
-    audit_context.reset()
+    _context.set({})
 
 def get_record_id(instance):
-    """Obtiene el ID del registro según el tipo de modelo."""
-    if hasattr(instance, 'id_usuario'):
-        return instance.id_usuario
-    elif hasattr(instance, 'id_cliente'):
-        return instance.id_cliente
-    elif hasattr(instance, 'id_categoria'):
-        return instance.id_categoria
-    elif hasattr(instance, 'id_producto'):
-        return instance.id_producto
-    elif hasattr(instance, 'id_pedido'):
-        return instance.id_pedido
-    elif hasattr(instance, 'id_detalle'):
-        return instance.id_detalle
-    elif hasattr(instance, 'id_carrito'):
-        return instance.id_carrito
-    elif hasattr(instance, 'id_detalle_carrito'):
-        return instance.id_detalle_carrito
-    return None
+    """Clave primaria del registro (la misma que guarda el trigger)."""
+    return inspect(instance).mapper.primary_key_from_instance(instance)[0]
 
 def get_table_name(instance):
     """Obtiene el nombre de la tabla del modelo."""
-    if hasattr(instance, '__tablename__'):
-        return instance.__tablename__
-    return None
+    return getattr(instance, "__tablename__", None)
 
 def update_audit_log(connection, instance, operation: str):
     """Actualiza el registro de auditoría creado por el trigger con información del contexto."""
     try:
         # Obtener información del contexto
-        user_id = audit_context.user_id
-        user_email = audit_context.user_email
-        ip_address = audit_context.ip_address
-        endpoint = audit_context.endpoint
+        context = _context.get()
+        user_id = context.get("user_id")
+        user_email = context.get("user_email")
+        ip_address = context.get("ip_address")
+        endpoint = context.get("endpoint")
         
         if not user_id and not user_email and not ip_address and not endpoint:
             return  # No hay contexto que actualizar
@@ -81,6 +52,10 @@ def update_audit_log(connection, instance, operation: str):
         if registro_id is None or tabla_nombre is None:
             return  # No se puede actualizar sin esta información
         
+        # Fuera de PostgreSQL no hay triggers que hayan creado la fila
+        if connection.dialect.name != "postgresql":
+            return
+
         # Actualizar registro existente en audit_log con información del contexto
         # Esto actualiza el registro creado por el trigger con información adicional
         # Buscamos el registro más reciente (últimos 2 segundos) para ese registro y operación
