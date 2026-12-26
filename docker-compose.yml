@@ -1,0 +1,31 @@
+# Entorno local: PostgreSQL + API con migraciones y datos de ejemplo
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rosaline
+      POSTGRES_PASSWORD: rosaline
+      POSTGRES_DB: rosaline
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rosaline -d rosaline"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend_tienda
+    command: sh -c "/app/.venv/bin/alembic upgrade head && /app/.venv/bin/python -m app.seed && exec /app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      DATABASE_URL: postgresql://rosaline:rosaline@db:5432/rosaline
+      SECRET_KEY: clave-solo-para-desarrollo-local-no-usar-en-produccion
+      CORS_ORIGINS: http://localhost:3000,http://localhost:4173
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
