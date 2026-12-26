@@ -1,66 +1,80 @@
-from collections.abc import Sequence
-from decimal import Decimal
+from datetime import date
+from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.orm import Session, selectinload
 
-from ..catalogo.modelos import Producto
+from ..clientes import consultas as clientes
 from ..nucleo.errores import NoEncontrado
 from ..nucleo.paginacion import Paginacion
 from ..usuarios.identidad import Identidad
-from .modelos import DetallePedido, Pedido
+from .modelos import EstadoPedido, Pedido
+
+CERRADOS = (EstadoPedido.entregado, EstadoPedido.cancelado)
+NO_EXISTE = "No encontramos ese pedido. Revisa el código."
 
 
-def obtener(db: Session, id_pedido: int) -> Pedido:
-    pedido = db.get(Pedido, id_pedido)
+def por_codigo(db: Session, codigo: str) -> Pedido:
+    pedido = db.scalar(
+        select(Pedido)
+        .where(Pedido.codigo == codigo.upper())
+        .options(selectinload(Pedido.historial))
+        .execution_options(populate_existing=True)
+    )
     if pedido is None:
-        raise NoEncontrado("Pedido no encontrado")
+        raise NoEncontrado(NO_EXISTE)
     return pedido
 
 
-def linea(db: Session, id_detalle: int) -> DetallePedido:
-    encontrada = db.get(DetallePedido, id_detalle)
-    if encontrada is None:
-        raise NoEncontrado("Detalle de pedido no encontrado")
-    return encontrada
+def bloquear(db: Session, codigo: str) -> Pedido:
+    """El pedido, sin que nadie más lo pueda cambiar hasta el final de la transacción."""
+    pedido = db.scalar(
+        select(Pedido)
+        .where(Pedido.codigo == codigo.upper())
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if pedido is None:
+        raise NoEncontrado(NO_EXISTE)
+    return pedido
 
 
-def exigir_propio(db: Session, id_pedido: int, quien: Identidad, detalle: str) -> None:
-    if not quien.es_admin:
-        quien.exigir_propiedad(obtener(db, id_pedido).cliente.id_usuario, detalle)
+def es_suyo(db: Session, pedido: Pedido, quien: Identidad | None) -> bool:
+    """Un pedido sin cuenta es también de quien tenga una con ese correo: está confirmado."""
+    if quien is None:
+        return False
+    if pedido.id_cliente is None:
+        return (pedido.correo or "").lower() == quien.correo.lower()
+    cliente = clientes.de_usuario(db, quien.id_usuario)
+    return cliente is not None and cliente.id_cliente == pedido.id_cliente
+
+
+def de_cuenta(db: Session, quien: Identidad, pagina: Paginacion) -> dict[str, Any]:
+    cliente = clientes.de_usuario(db, quien.id_usuario)
+    sin_cuenta = Pedido.id_cliente.is_(None) & (func.lower(Pedido.correo) == quien.correo.lower())
+    suyos = or_(Pedido.id_cliente == cliente.id_cliente, sin_cuenta) if cliente else sin_cuenta
+    return pagina.listar(db, _recientes().where(suyos))
+
+
+def _recientes() -> Select[Pedido]:
+    return select(Pedido).order_by(Pedido.fecha_pedido.desc(), Pedido.id_pedido.desc())
 
 
 def listar(
-    db: Session, pagina: Paginacion | None = None, id_cliente: int | None = None, estado: str | None = None
-) -> Sequence[Pedido]:
-    consulta = select(Pedido).order_by(Pedido.id_pedido)
-    if id_cliente is not None:
-        consulta = consulta.where(Pedido.id_cliente == id_cliente)
-    if estado is not None:
+    db: Session, pagina: Paginacion, estado: EstadoPedido | None, buscar: str | None, entrega: date | None
+) -> dict[str, Any]:
+    consulta = _recientes()
+    if estado:
         consulta = consulta.where(Pedido.estado == estado)
-    return db.scalars(pagina.aplicar(consulta) if pagina else consulta).all()
-
-
-def lineas(
-    db: Session, pagina: Paginacion, id_cliente: int | None = None, id_pedido: int | None = None
-) -> Sequence[DetallePedido]:
-    consulta = select(DetallePedido).order_by(DetallePedido.id_detalle)
-    if id_cliente is not None:
-        consulta = consulta.join(Pedido).where(Pedido.id_cliente == id_cliente)
-    if id_pedido is not None:
-        consulta = consulta.where(DetallePedido.id_pedido == id_pedido)
-    return db.scalars(pagina.aplicar(consulta)).all()
-
-
-def productos(db: Session, id_pedido: int) -> Sequence[Producto]:
-    return db.scalars(
-        select(Producto)
-        .join(DetallePedido, DetallePedido.id_producto == Producto.id_producto)
-        .where(DetallePedido.id_pedido == id_pedido)
-        .order_by(DetallePedido.id_detalle)
-    ).all()
-
-
-def total(db: Session, id_pedido: int) -> Decimal:
-    suma = db.scalar(select(func.sum(DetallePedido.subtotal)).where(DetallePedido.id_pedido == id_pedido))
-    return suma or Decimal("0")
+    if entrega:
+        consulta = consulta.where(Pedido.entrega_fecha == entrega)
+    if buscar and (texto := buscar.strip()):
+        consulta = consulta.where(
+            or_(
+                Pedido.codigo == texto.upper(),
+                Pedido.nombre.icontains(texto, autoescape=True),
+                Pedido.correo.icontains(texto, autoescape=True),
+                Pedido.telefono.contains(texto, autoescape=True),
+            )
+        )
+    return pagina.listar(db, consulta)

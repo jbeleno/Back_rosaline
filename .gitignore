@@ -40,3 +40,6 @@ Thumbs.db
 .venv/
 .ruff_cache/
 *.db
+
+# Fotos subidas
+backend_tienda/medios/

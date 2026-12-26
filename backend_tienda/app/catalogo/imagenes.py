@@ -1,0 +1,55 @@
+"""Las fotos de los productos: cuadradas, en WebP y en varios anchos."""
+
+import logging
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from ..nucleo.ajustes import ajustes
+from ..nucleo.errores import ErrorDeNegocio
+
+log = logging.getLogger(__name__)
+
+RUTA = "/medios/productos/"
+ANCHOS = (320, 640, 960)
+CALIDAD = 80
+MAX_BYTES = 10 * 1024 * 1024
+MAX_PIXELES = 50_000_000
+
+
+def _carpeta() -> Path:
+    carpeta = ajustes().medios_dir / "productos"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    return carpeta
+
+
+def _abrir(contenido: bytes) -> Image.Image:
+    try:
+        imagen = Image.open(BytesIO(contenido), formats=["JPEG", "PNG", "WEBP"])
+        if imagen.width * imagen.height > MAX_PIXELES:
+            raise ErrorDeNegocio("La foto es demasiado grande")
+        return ImageOps.exif_transpose(imagen).convert("RGB")
+    except (UnidentifiedImageError, OSError, SyntaxError) as error:
+        raise ErrorDeNegocio("Sube una foto JPG, PNG o WebP") from error
+
+
+def guardar(contenido: bytes) -> tuple[str, list[int]]:
+    """La dirección de la foto en su mayor tamaño y los anchos en que está. Nunca la amplía."""
+    imagen = _abrir(contenido)
+    lado = min(imagen.size)
+    anchos = sorted({min(ancho, lado) for ancho in ANCHOS})
+    nombre, carpeta = uuid4().hex, _carpeta()
+    for ancho in anchos:
+        recorte = ImageOps.fit(imagen, (ancho, ancho), Image.Resampling.LANCZOS)
+        recorte.save(carpeta / f"{nombre}-{ancho}.webp", "WEBP", quality=CALIDAD, method=6)
+    return f"{RUTA}{nombre}-{anchos[-1]}.webp", anchos
+
+
+def borrar(url: str | None) -> None:
+    if not url or not url.startswith(RUTA):
+        return
+    nombre = Path(url).name.rsplit("-", 1)[0]
+    for fichero in _carpeta().glob(f"{nombre}-*.webp"):
+        fichero.unlink(missing_ok=True)

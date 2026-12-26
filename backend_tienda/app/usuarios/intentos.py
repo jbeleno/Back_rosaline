@@ -1,100 +1,58 @@
 """
-Límite de intentos de contraseña y de PIN.
+Límite de repeticiones por origen.
 
-El intento se cuenta antes de comprobarlo y con una sola sentencia, para que las
-peticiones en paralelo no se salten el límite.
+Se cuenta antes de comprobar nada y con una sola sentencia, para que las peticiones en paralelo
+no se salten el límite. La clave lleva siempre la red de quien lo intenta: quien falla con el
+correo de otra persona no la deja a ella sin poder entrar.
 """
 
-import secrets
-from datetime import datetime, timedelta
-from typing import Any, Literal, cast
+from datetime import timedelta
+from ipaddress import ip_address, ip_network
 
-from sqlalchemy import CursorResult, update
+from sqlalchemy import case, delete
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..nucleo.errores import DemasiadosIntentos
 from ..nucleo.reloj import ahora
-from .modelos import Usuario
+from .modelos import Intentos
 
-MAX_LOGIN = 5
-BLOQUEO_LOGIN = timedelta(minutes=15)
-MAX_POR_PIN = 5
-MAX_PIN_POR_CUENTA = 10
-BLOQUEO_PIN = timedelta(hours=1)
-
-type TipoPin = Literal["confirmacion", "reset"]
-
-PINES: dict[str, tuple[str, str]] = {
-    "confirmacion": ("token_confirmacion", "intentos_confirmacion"),
-    "reset": ("token_reset", "intentos_reset"),
-}
+CUARTO_DE_HORA = timedelta(minutes=15)
+HORA = timedelta(hours=1)
 
 
-def _sumar(db: Session, usuario: Usuario, contador: str, maximo: int) -> bool:
-    columna = getattr(Usuario, contador)
-    resultado = db.execute(
-        update(Usuario)
-        .where(Usuario.id_usuario == usuario.id_usuario, columna < maximo)
-        .values({columna: columna + 1})
-        .execution_options(synchronize_session=False)
+def red(ip: str) -> str:
+    """Una conexión IPv6 dispone de un /64 entero: cuenta como una sola dirección."""
+    try:
+        return str(ip_network(f"{ip}/64", strict=False)) if ip_address(ip).version == 6 else ip
+    except ValueError:
+        return ip
+
+
+def contar(db: Session, clave: str, maximo: int, ventana: timedelta) -> None:
+    """Anota un intento. Al pasar del máximo corta hasta que acabe la ventana."""
+    momento = ahora()
+    nueva = insert(Intentos).values(clave=clave[:200], cuenta=1, hasta=momento + ventana)
+    caducada = Intentos.hasta <= momento
+    cuenta = db.scalar(
+        nueva.on_conflict_do_update(
+            index_elements=[Intentos.clave],
+            set_={
+                "cuenta": case((caducada, 1), else_=Intentos.cuenta + 1),
+                "hasta": case((caducada, nueva.excluded.hasta), else_=Intentos.hasta),
+            },
+        ).returning(Intentos.cuenta)
     )
     db.commit()
-    db.refresh(usuario)
-    return cast("CursorResult[Any]", resultado).rowcount > 0
-
-
-def _poner(db: Session, usuario: Usuario, **valores: int | datetime | None) -> None:
-    # Sin pasar por el ORM: un contador no es un cambio que auditar
-    db.execute(
-        update(Usuario)
-        .where(Usuario.id_usuario == usuario.id_usuario)
-        .values(valores)
-        .execution_options(synchronize_session=False)
-    )
-    db.commit()
-    db.refresh(usuario)
-
-
-def _reservar(
-    db: Session, usuario: Usuario, contador: str, bloqueo: str, maximo: int, duracion: timedelta
-) -> None:
-    hasta = getattr(usuario, bloqueo)
-    if hasta and ahora() >= hasta:
-        _poner(db, usuario, **{contador: 0, bloqueo: None})
-    elif hasta:
+    if cuenta is not None and cuenta > maximo:
         raise DemasiadosIntentos
 
-    if not _sumar(db, usuario, contador, maximo):
-        raise DemasiadosIntentos
-    if getattr(usuario, contador) >= maximo:
-        _poner(db, usuario, **{bloqueo: ahora() + duracion})
 
-
-def reservar_login(db: Session, usuario: Usuario) -> None:
-    _reservar(db, usuario, "login_intentos", "login_bloqueado_hasta", MAX_LOGIN, BLOQUEO_LOGIN)
-
-
-def limpiar_login(db: Session, usuario: Usuario) -> None:
+def olvidar(db: Session, clave: str) -> None:
+    db.execute(delete(Intentos).where(Intentos.clave == clave[:200]))
     db.commit()
-    _poner(db, usuario, login_intentos=0, login_bloqueado_hasta=None)
 
 
-def comprobar_pin(db: Session, usuario: Usuario, tipo: TipoPin, pin: str) -> bool:
-    """Compara el PIN; tras MAX_POR_PIN fallos lo invalida."""
-    token, contador = PINES[tipo]
-    guardado = getattr(usuario, token)
-    if not guardado:
-        return False
-
-    _reservar(db, usuario, "pin_fallos", "pin_bloqueado_hasta", MAX_PIN_POR_CUENTA, BLOQUEO_PIN)
-    if not _sumar(db, usuario, contador, MAX_POR_PIN):
-        return False
-
-    if secrets.compare_digest(guardado, pin):
-        _poner(db, usuario, pin_fallos=0, pin_bloqueado_hasta=None, **{contador: 0})
-        return True
-
-    if getattr(usuario, contador) >= MAX_POR_PIN:
-        setattr(usuario, token, None)
-        db.commit()
-    return False
+def limpiar(db: Session) -> None:
+    db.execute(delete(Intentos).where(Intentos.hasta <= ahora()))
+    db.commit()

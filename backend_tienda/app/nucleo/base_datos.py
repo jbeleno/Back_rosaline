@@ -1,38 +1,43 @@
 """Motor, sesión y clase base de las tablas."""
 
 from collections.abc import Iterator
-from typing import Annotated, Any
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, ClassVar
 
-from fastapi import Depends
-from sqlalchemy import create_engine
+from fastapi import Depends, Request
+from sqlalchemy import TIMESTAMP, Numeric, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .ajustes import ajustes
 
 
 class Base(DeclarativeBase):
-    pass
+    type_annotation_map: ClassVar = {datetime: TIMESTAMP(timezone=True), Decimal: Numeric(12, 2)}
 
 
-def _opciones(url: str) -> dict[str, Any]:
-    # SQLite usa un pool que no admite estos parámetros
-    if url.startswith("sqlite"):
-        return {}
-    conf = ajustes()
-    return {
-        "pool_size": conf.db_pool_size,
-        "max_overflow": conf.db_max_overflow,
-        "pool_timeout": conf.db_pool_timeout,
-        "pool_recycle": conf.db_pool_recycle,
-    }
+def uno_de(columna: str, valores: type[StrEnum]) -> str:
+    """El CHECK que limita una columna a los valores de una enumeración."""
+    return f"{columna} IN ({', '.join(repr(valor.value) for valor in valores)})"
 
 
-engine = create_engine(ajustes().database_url, pool_pre_ping=True, **_opciones(ajustes().database_url))
+engine = create_engine(
+    ajustes().database_url,
+    pool_pre_ping=True,
+    pool_size=ajustes().db_pool_size,
+    max_overflow=ajustes().db_max_overflow,
+    pool_timeout=ajustes().db_pool_timeout,
+    pool_recycle=ajustes().db_pool_recycle,
+)
 SessionLocal = sessionmaker(bind=engine)
 
 
-def get_db() -> Iterator[Session]:
+def get_db(peticion: Request) -> Iterator[Session]:
     with SessionLocal() as db:
+        # `autoria` lo pasa a la transacción para que quede en la auditoría
+        db.info["ip"] = peticion.client.host if peticion.client else ""
+        db.info["endpoint"] = f"{peticion.method} {peticion.url.path}"[:255]
         yield db
 
 

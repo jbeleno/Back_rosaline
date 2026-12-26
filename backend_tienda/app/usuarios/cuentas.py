@@ -1,115 +1,107 @@
-"""Alta, confirmación, acceso y contraseña de una cuenta."""
+"""Alta, acceso y contraseña de una cuenta."""
 
 from sqlalchemy.orm import Session
 
-from ..nucleo.errores import ErrorDeNegocio, NoEncontrado
+from ..nucleo.errores import ErrorDeNegocio, SinIdentificar, SinPermiso
 from ..nucleo.reloj import ahora
-from . import claves, consultas, intentos, pines
-from .modelos import Rol, Usuario
+from . import claves, consultas, correos, intentos, pines
+from .identidad import Identidad
+from .modelos import ADMINISTRACION, Rol, Usuario
 
-PIN_NO_VALIDO = "PIN inválido o expirado. Solicita un nuevo PIN."
+SIN_CONFIRMAR = "Aún no has confirmado tu correo. Pide un código para terminar de crear la cuenta."
+PIN_NO_VALIDO = "El código no es correcto o ha caducado. Pide otro."
 
 
-def crear(db: Session, correo: str, contraseña: str, rol: Rol = Rol.cliente) -> tuple[Usuario, str]:
-    """Crea la cuenta sin confirmar y devuelve también su PIN de confirmación."""
-    pin = pines.generar()
-    usuario = Usuario(
-        correo=correo,
-        contraseña=claves.cifrar(contraseña),
-        rol=rol,
-        fecha_creacion=ahora(),
-        email_verificado="N",
-        token_confirmacion=pin,
-        token_confirmacion_expira=pines.caducidad(),
-    )
+def crear(db: Session, correo: str) -> Usuario:
+    """Nace sin contraseña ni permisos: la elige quien reciba el PIN."""
+    usuario = Usuario(correo=correo, rol=Rol.cliente, fecha_creacion=ahora(), verificado=False)
     db.add(usuario)
-    db.commit()
-    return usuario, pin
-
-
-def registrar(db: Session, correo: str, contraseña: str) -> tuple[Usuario, str]:
-    if consultas.por_correo(db, correo):
-        raise ErrorDeNegocio("Correo ya registrado")
-    return crear(db, correo, contraseña)
-
-
-def entrar(db: Session, correo: str, contraseña: str) -> Usuario | None:
-    """La cuenta si la contraseña es la suya, esté o no confirmada."""
-    usuario = consultas.por_correo(db, correo)
-    if usuario is None:
-        return None
-    intentos.reservar_login(db, usuario)
-    if not claves.coincide(contraseña, usuario.contraseña):
-        return None
-    intentos.limpiar_login(db, usuario)
+    db.flush()
     return usuario
 
 
-def confirmar(db: Session, correo: str, pin: str) -> None:
-    usuario = consultas.por_correo(db, correo)
-    if usuario is None:
-        raise NoEncontrado("Usuario no encontrado")
-    if usuario.verificado:
-        raise ErrorDeNegocio("La cuenta ya está confirmada")
-    if not intentos.comprobar_pin(db, usuario, "confirmacion", pin):
-        raise ErrorDeNegocio("PIN de confirmación inválido")
-    if usuario.token_confirmacion_expira and ahora() > usuario.token_confirmacion_expira:
-        raise ErrorDeNegocio("El PIN de confirmación ha expirado. Solicita un nuevo PIN.")
-
-    usuario.email_verificado = "S"
-    usuario.token_confirmacion = None
-    usuario.token_confirmacion_expira = None
+def crear_o_ascender(db: Session, correo: str, contraseña: str, rol: Rol) -> Usuario:
+    usuario = consultas.por_correo(db, correo) or crear(db, correo)
+    _poner_contraseña(usuario, contraseña)
+    usuario.rol, usuario.verificado = rol, True
     db.commit()
+    return usuario
 
 
-def renovar_confirmacion(db: Session, correo: str) -> tuple[Usuario, str]:
+def entrar(db: Session, correo: str, contraseña: str, ip: str) -> Usuario:
+    clave = f"entrar:{intentos.red(ip)}:{correo.lower()}"
+    intentos.contar(db, f"entrar:{intentos.red(ip)}", 50, intentos.CUARTO_DE_HORA)
+    intentos.contar(db, clave, 5, intentos.CUARTO_DE_HORA)
+
+    usuario = consultas.por_correo(db, correo)
+    if not claves.coincide(contraseña, usuario.contraseña if usuario else None) or usuario is None:
+        raise SinIdentificar("El correo o la contraseña no son correctos")
+    if not usuario.verificado:
+        raise SinPermiso(SIN_CONFIRMAR, sin_confirmar=True)
+    intentos.olvidar(db, clave)
+    return usuario
+
+
+def limitar_envios(db: Session, correo: str, ip: str) -> None:
+    red = intentos.red(ip)
+    intentos.contar(db, f"pin:{red}", 20, intentos.HORA)
+    intentos.contar(db, f"pin:{red}:{correo.lower()}", 5, intentos.HORA)
+
+
+def enviar_pin(db: Session, correo: str) -> None:
+    """Sin cuenta no envía nada, y no se lo cuenta a nadie."""
     usuario = consultas.por_correo(db, correo)
     if usuario is None:
-        raise NoEncontrado("Si el correo existe y no está confirmado, se enviará un nuevo PIN")
-    if usuario.verificado:
-        raise ErrorDeNegocio("La cuenta ya está confirmada")
-
-    pin = pines.generar()
-    usuario.token_confirmacion = pin
-    usuario.intentos_confirmacion = 0
-    usuario.token_confirmacion_expira = pines.caducidad()
+        return
+    pin = pines.renovar(db, usuario.id_usuario)
     db.commit()
-    return usuario, pin
+    correos.enviar_pin(usuario.correo, pin, cuenta_nueva=not usuario.verificado)
 
 
-def pedir_recuperacion(db: Session, correo: str) -> tuple[Usuario, str] | None:
+def entrar_con_pin(db: Session, correo: str, pin: str, contraseña: str, ip: str) -> Usuario:
+    """Estrena la cuenta o la recupera: fija la contraseña y cierra las sesiones que hubiera."""
+    intentos.contar(db, f"probar-pin:{intentos.red(ip)}", 30, intentos.HORA)
     usuario = consultas.por_correo(db, correo)
-    if usuario is None:
-        return None
-    pin = pines.generar()
-    usuario.token_reset = pin
-    usuario.intentos_reset = 0
-    usuario.token_reset_expira = pines.caducidad()
-    db.commit()
-    return usuario, pin
-
-
-def cuenta_del_pin(db: Session, correo: str, pin: str) -> Usuario | None:
-    """La cuenta que pidió recuperar la contraseña con ese PIN, o None si el PIN no vale."""
-    usuario = consultas.por_correo(db, correo)
-    if usuario is None or not usuario.token_reset_expira or ahora() > usuario.token_reset_expira:
-        return None
-    return usuario if intentos.comprobar_pin(db, usuario, "reset", pin) else None
-
-
-def cambiar_con_pin(db: Session, correo: str, pin: str, nueva: str) -> None:
-    usuario = cuenta_del_pin(db, correo, pin)
-    if usuario is None:
+    if usuario is None or not pines.gastar(db, usuario.id_usuario, pin):
         raise ErrorDeNegocio(PIN_NO_VALIDO)
-    usuario.contraseña = claves.cifrar(nueva)
-    usuario.token_reset = None
-    usuario.token_reset_expira = None
-    intentos.limpiar_login(db, usuario)
+    _poner_contraseña(usuario, contraseña)
+    usuario.verificado = True
+    db.commit()
+    return usuario
 
 
-def cambiar_contraseña(db: Session, id_usuario: int, actual: str, nueva: str) -> None:
-    usuario = consultas.obtener(db, id_usuario)
+def cambiar_contraseña(db: Session, quien: Identidad, actual: str, nueva: str) -> Usuario:
+    intentos.contar(db, f"contraseña:{quien.id_usuario}", 10, intentos.HORA)
+    usuario = consultas.obtener(db, quien.id_usuario)
     if not claves.coincide(actual, usuario.contraseña):
-        raise ErrorDeNegocio("Contraseña actual incorrecta")
-    usuario.contraseña = claves.cifrar(nueva)
+        raise ErrorDeNegocio("La contraseña actual no es correcta")
+    _poner_contraseña(usuario, nueva)
+    db.commit()
+    return usuario
+
+
+def _poner_contraseña(usuario: Usuario, contraseña: str) -> None:
+    usuario.contraseña = claves.cifrar(contraseña)
+    usuario.sesiones_desde = ahora()
+
+
+def cambiar_rol(db: Session, id_usuario: int, rol: Rol, quien: Identidad) -> Usuario:
+    if not quien.es_super_admin:
+        raise SinPermiso("Solo un super administrador puede cambiar roles")
+    if id_usuario == quien.id_usuario:
+        raise SinPermiso("No puedes cambiar tu propio rol")
+    usuario = consultas.obtener(db, id_usuario)
+    usuario.rol = rol
+    db.commit()
+    return usuario
+
+
+def borrar(db: Session, id_usuario: int, quien: Identidad) -> None:
+    """Sus pedidos se conservan: llevan copia del contacto y del precio."""
+    if id_usuario == quien.id_usuario:
+        raise SinPermiso("No puedes eliminar tu propia cuenta")
+    usuario = consultas.obtener(db, id_usuario)
+    if usuario.rol in ADMINISTRACION and not quien.es_super_admin:
+        raise SinPermiso("Solo un super administrador puede eliminar a otro administrador")
+    db.delete(usuario)
     db.commit()

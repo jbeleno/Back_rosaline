@@ -10,28 +10,19 @@ import os
 import sys
 from getpass import getpass
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from .modelos import Usuario
 from .nucleo.base_datos import SessionLocal
-from .usuarios import claves, consultas, cuentas
-from .usuarios.esquemas import UsuarioCreate
+from .usuarios import cuentas
+from .usuarios.esquemas import Credenciales
 from .usuarios.modelos import Rol
 
 
 def crear_superadmin(db: Session, correo: str, contraseña: str) -> Usuario:
-    datos = UsuarioCreate(correo=correo, contraseña=contraseña)
-    usuario = consultas.por_correo(db, datos.correo)
-    if usuario is None:
-        usuario, _ = cuentas.crear(db, datos.correo, datos.contraseña)
-    else:
-        usuario.contraseña = claves.cifrar(datos.contraseña)
-    usuario.rol = Rol.super_admin
-    usuario.email_verificado = "S"
-    usuario.token_confirmacion = None
-    usuario.token_confirmacion_expira = None
-    db.commit()
-    return usuario
+    datos = Credenciales(correo=correo, contraseña=contraseña)
+    return cuentas.crear_o_ascender(db, datos.correo, datos.contraseña, Rol.super_admin)
 
 
 def main() -> None:
@@ -39,7 +30,10 @@ def main() -> None:
         sys.exit("Uso: python -m app.crear_superadmin correo@dominio.com")
     contraseña = os.getenv("SUPERADMIN_PASSWORD") or getpass("Contraseña (mínimo 8 caracteres): ")
     with SessionLocal() as db:
-        usuario = crear_superadmin(db, sys.argv[1], contraseña)
+        try:
+            usuario = crear_superadmin(db, sys.argv[1], contraseña)
+        except ValidationError as error:
+            sys.exit("\n".join(fallo["msg"] for fallo in error.errors()))
         print(f"{usuario.correo} es super_admin")
 
 

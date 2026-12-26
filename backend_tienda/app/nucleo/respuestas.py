@@ -1,50 +1,67 @@
 """Qué recibe el cliente cuando algo falla. Los cuerpos son parte del contrato con el frontend."""
 
 import logging
-from collections.abc import Awaitable, Callable
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .errores import ErrorDeNegocio
 
 log = logging.getLogger(__name__)
 
 
+class ErrorInterno:
+    """
+    Convierte un fallo no controlado en un 500 con cuerpo.
+
+    Va por dentro de CORS: si no, el navegador no dejaría al frontend leer la respuesta.
+    """
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        empezada = False
+
+        async def enviar(mensaje: Message) -> None:
+            nonlocal empezada
+            empezada = True
+            await send(mensaje)
+
+        try:
+            await self.app(scope, receive, enviar)
+        except Exception:
+            log.exception("Error no controlado en %s %s", scope["method"], scope["path"])
+            if empezada:
+                raise
+            respuesta = JSONResponse(
+                {"detail": "Algo ha fallado en nuestro servidor. Inténtalo de nuevo."}, 500
+            )
+            await respuesta(scope, receive, send)
+
+
 def registrar_respuestas_de_error(app: FastAPI) -> None:
+    app.add_middleware(ErrorInterno)
+
     @app.exception_handler(ErrorDeNegocio)
     async def error_de_negocio(_: Request, error: ErrorDeNegocio) -> JSONResponse:
-        return JSONResponse({"detail": error.detalle}, error.estado)
+        return JSONResponse({"detail": error.detalle, **error.datos}, error.estado)
 
     @app.exception_handler(RequestValidationError)
     async def error_de_validacion(_: Request, error: RequestValidationError) -> JSONResponse:
         errores = [
             {
-                "field": " -> ".join(str(parte) for parte in fallo["loc"] if parte != "body"),
-                "message": fallo["msg"],
-                "type": fallo["type"],
+                "campo": ".".join(
+                    str(parte) for parte in fallo["loc"] if parte not in ("body", "query", "path")
+                ),
+                "mensaje": fallo["msg"],
             }
             for fallo in error.errors()
         ]
-        cuerpo = {
-            "detail": "Error de validación",
-            "errors": errores,
-            "message": f"Se encontraron {len(errores)} error(es) de validación",
-        }
-        return JSONResponse(cuerpo, 422)
-
-    # Un handler de Exception respondería por fuera del middleware de CORS y el navegador no vería el error
-    @app.middleware("http")
-    async def error_interno(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        try:
-            return await call_next(request)
-        except Exception:
-            log.exception("Error no controlado en %s %s", request.method, request.url.path)
-            cuerpo = {
-                "detail": "Error interno del servidor",
-                "message": "Ha ocurrido un error inesperado. Por favor, intenta más tarde.",
-            }
-            return JSONResponse(cuerpo, 500)
+        return JSONResponse({"detail": "Hay datos que revisar", "errores": errores}, 422)

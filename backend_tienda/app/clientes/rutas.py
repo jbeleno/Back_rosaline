@@ -1,110 +1,70 @@
-from collections.abc import Sequence
-from typing import Annotated, Any
+"""Registro y perfil de quien compra."""
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, BackgroundTasks, status
 
-from ..nucleo.base_datos import Sesion
-from ..nucleo.errores import NoEncontrado
-from ..nucleo.paginacion import Pagina
-from ..usuarios.identidad import Admin, Quien
+from ..nucleo.base_datos import Sesion, SessionLocal
+from ..nucleo.tipos import Id
+from ..usuarios import cuentas
+from ..usuarios.esquemas import Mensaje
+from ..usuarios.identidad import Identidad, Ip, Quien
+from ..usuarios.modelos import Rol
 from . import consultas, modelos, servicio
-from .esquemas import Cliente, ClienteCreate
+from .esquemas import Cliente, DatosCliente, DatosDireccion, Perfil, Registro
 
-rutas = APIRouter(prefix="/clientes", tags=["Clientes"])
+rutas = APIRouter(tags=["Perfil"])
 
-PERFIL: dict[int | str, dict[str, Any]] = {
-    200: {"description": "Cliente encontrado"},
-    404: {"description": "Cliente no encontrado"},
-    403: {"description": "No tienes permisos para ver este perfil"},
-    401: {"description": "No autenticado"},
-}
+REVISA_TU_CORREO = "Te hemos enviado un código a tu correo. Escríbelo para terminar. Caduca en 15 minutos."
 
 
-@rutas.post(
-    "/",
-    summary="Crear cliente",
-    response_model=Cliente,
-    status_code=status.HTTP_201_CREATED,
-    responses={
-        201: {"description": "Cliente creado exitosamente"},
-        403: {"description": "No tienes permisos para crear este perfil"},
-        401: {"description": "No autenticado"},
-    },
-)
-def crear_cliente(cliente: ClienteCreate, quien: Quien, db: Sesion) -> modelos.Cliente:
+def _registrar(datos: Registro) -> None:
+    with SessionLocal() as db:
+        servicio.registrar(db, datos)
+
+
+@rutas.post("/registro", status_code=status.HTTP_202_ACCEPTED, summary="Crear una cuenta")
+def registrar(datos: Registro, ip: Ip, db: Sesion, despues: BackgroundTasks) -> Mensaje:
     """
-    Crear perfil de cliente.
+    Envía un código al correo; la cuenta se estrena en `/usuarios/pin/entrar`, eligiendo contraseña.
 
-    - Los clientes solo pueden crear su propio perfil.
-    - Los administradores pueden crear cualquier perfil.
+    Responde lo mismo si el correo ya tenía cuenta.
     """
-    quien.exigir_propiedad(cliente.id_usuario, "Solo puedes crear tu propio perfil de cliente")
-    return servicio.crear(db, cliente)
+    cuentas.limitar_envios(db, datos.correo, ip)
+    despues.add_task(_registrar, datos)
+    return Mensaje(mensaje=REVISA_TU_CORREO)
 
 
-@rutas.get(
-    "/",
-    summary="Listar clientes",
-    response_model=list[Cliente],
-    responses={
-        200: {"description": "Lista de clientes"},
-        401: {"description": "No autenticado"},
-        403: {"description": "Solo administradores"},
-    },
-)
-def listar_clientes(_: Admin, db: Sesion, pagina: Pagina) -> Sequence[modelos.Cliente]:
-    """
-    Lista todos los clientes.
-
-    **Solo accesible para administradores.**
-    """
-    return consultas.listar(db, pagina)
+def _perfil(quien: Identidad, cliente: modelos.Cliente | None) -> Perfil:
+    return Perfil(
+        id_usuario=quien.id_usuario,
+        correo=quien.correo,
+        rol=Rol(quien.rol),
+        cliente=Cliente.model_validate(cliente) if cliente else None,
+    )
 
 
-@rutas.get(
-    "/usuario/{id_usuario}",
-    summary="Obtener cliente por ID de usuario",
-    response_model=Cliente,
-    responses=PERFIL,
-)
-def obtener_cliente_por_usuario(
-    id_usuario: Annotated[int, Path(description="ID del usuario")], quien: Quien, db: Sesion
-) -> modelos.Cliente:
-    """
-    Obtiene el perfil de cliente por ID de usuario.
-
-    - Los clientes solo pueden ver su propio perfil.
-    - Los administradores pueden ver cualquier perfil.
-    """
-    quien.exigir_propiedad(id_usuario, "No tienes permisos para acceder a este recurso")
-    cliente = consultas.de_usuario(db, id_usuario)
-    if cliente is None:
-        raise NoEncontrado("Cliente no encontrado")
-    return cliente
+@rutas.get("/perfil", summary="Mi cuenta")
+def leer(quien: Quien, db: Sesion) -> Perfil:
+    return _perfil(quien, consultas.de_usuario(db, quien.id_usuario))
 
 
-@rutas.get("/{cliente_id}", summary="Obtener cliente por ID", response_model=Cliente, responses=PERFIL)
-def obtener_cliente(
-    cliente_id: Annotated[int, Path(description="ID del cliente")], quien: Quien, db: Sesion
-) -> modelos.Cliente:
-    """
-    Obtiene un cliente específico por ID.
-
-    - Los clientes solo pueden ver su propio perfil.
-    - Los administradores pueden ver cualquier perfil.
-    """
-    cliente = consultas.obtener(db, cliente_id)
-    quien.exigir_propiedad(cliente.id_usuario, "Solo puedes ver tu propio perfil")
-    return cliente
+@rutas.put("/perfil", summary="Cambiar mi nombre o mi teléfono")
+def guardar(datos: DatosCliente, quien: Quien, db: Sesion) -> Perfil:
+    return _perfil(quien, servicio.guardar_perfil(db, quien.id_usuario, datos))
 
 
-@rutas.put("/{cliente_id}", summary="Actualizar cliente", response_model=Cliente)
-def actualizar_cliente(cliente_id: int, cliente: ClienteCreate, quien: Quien, db: Sesion) -> modelos.Cliente:
-    """
-    Actualizar cliente. Los clientes solo pueden actualizar su propio perfil.
-    Los administradores pueden actualizar cualquier perfil.
-    """
-    actual = consultas.obtener(db, cliente_id)
-    quien.exigir_propiedad(actual.id_usuario, "No tienes permisos para actualizar este cliente")
-    quien.exigir_propiedad(cliente.id_usuario, "No puedes pasar tu perfil a otra cuenta")
-    return servicio.actualizar(db, actual, cliente)
+@rutas.post("/perfil/direcciones", status_code=status.HTTP_201_CREATED, summary="Guardar una dirección")
+def crear_direccion(datos: DatosDireccion, quien: Quien, db: Sesion) -> Perfil:
+    cliente = servicio.perfil(db, quien.id_usuario)
+    return _perfil(quien, servicio.guardar_direccion(db, cliente, datos))
+
+
+@rutas.put("/perfil/direcciones/{id_direccion}", summary="Cambiar una dirección")
+def cambiar_direccion(id_direccion: Id, datos: DatosDireccion, quien: Quien, db: Sesion) -> Perfil:
+    cliente = servicio.perfil(db, quien.id_usuario)
+    return _perfil(quien, servicio.guardar_direccion(db, cliente, datos, id_direccion))
+
+
+@rutas.delete("/perfil/direcciones/{id_direccion}", summary="Borrar una dirección")
+def borrar_direccion(id_direccion: Id, quien: Quien, db: Sesion) -> Perfil:
+    cliente = servicio.perfil(db, quien.id_usuario)
+    return _perfil(quien, servicio.borrar_direccion(db, cliente, id_direccion))

@@ -1,16 +1,10 @@
-from __future__ import annotations
-
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
-from sqlalchemy import TIMESTAMP, CheckConstraint, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from ..nucleo.base_datos import Base
-
-if TYPE_CHECKING:
-    from ..clientes.modelos import Cliente
 
 
 class Rol(StrEnum):
@@ -26,37 +20,38 @@ class Usuario(Base):
     __tablename__ = "usuarios"
     __table_args__ = (
         CheckConstraint("rol IN ('cliente', 'admin', 'super_admin')", name="check_rol_valido"),
-        CheckConstraint("email_verificado IN ('S', 'N')", name="check_email_verificado"),
+        Index("uq_usuarios_correo", func.lower("correo"), unique=True),
     )
 
-    id_usuario: Mapped[int] = mapped_column(primary_key=True, index=True)
-    correo: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    contraseña: Mapped[str] = mapped_column(String(255))
-    rol: Mapped[str] = mapped_column(String(50), default=Rol.cliente)
-    fecha_creacion: Mapped[datetime] = mapped_column(TIMESTAMP)
-    email_verificado: Mapped[str] = mapped_column(String(1), default="N")
+    id_usuario: Mapped[int] = mapped_column(primary_key=True)
+    correo: Mapped[str] = mapped_column(String(255))
+    # Vacía hasta que se confirma el correo
+    contraseña: Mapped[str | None] = mapped_column(String(255))
+    rol: Mapped[str] = mapped_column(String(20), default=Rol.cliente)
+    fecha_creacion: Mapped[datetime]
+    verificado: Mapped[bool] = mapped_column(default=False)
+    # Un token emitido antes de este momento ya no vale
+    sesiones_desde: Mapped[datetime | None]
 
-    token_confirmacion: Mapped[str | None] = mapped_column(String(6), index=True)
-    token_confirmacion_expira: Mapped[datetime | None] = mapped_column(TIMESTAMP)
-    intentos_confirmacion: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    token_reset: Mapped[str | None] = mapped_column(String(6))
-    token_reset_expira: Mapped[datetime | None] = mapped_column(TIMESTAMP)
-    intentos_reset: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
-    login_intentos: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    login_bloqueado_hasta: Mapped[datetime | None] = mapped_column(TIMESTAMP)
-    pin_fallos: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    pin_bloqueado_hasta: Mapped[datetime | None] = mapped_column(TIMESTAMP)
+class Pin(Base):
+    """El último PIN enviado a una cuenta. Se guarda su huella, no el PIN."""
 
-    cliente: Mapped[Cliente | None] = relationship(viewonly=True)
+    __tablename__ = "pines"
 
-    @property
-    def verificado(self) -> bool:
-        return self.email_verificado == "S"
+    id_usuario: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id_usuario", ondelete="CASCADE"), primary_key=True
+    )
+    huella: Mapped[str] = mapped_column(String(64))
+    expira: Mapped[datetime]
+    fallos: Mapped[int] = mapped_column(default=0)
 
-    @property
-    def nombre(self) -> str:
-        """Cómo saludar a quien tiene la cuenta: su nombre, o el correo si aún no dio perfil."""
-        if self.cliente:
-            return f"{self.cliente.nombre} {self.cliente.apellido}"
-        return self.correo.split("@")[0]
+
+class Intentos(Base):
+    """Cuántas veces se ha intentado algo dentro de una ventana de tiempo."""
+
+    __tablename__ = "intentos"
+
+    clave: Mapped[str] = mapped_column(String(200), primary_key=True)
+    cuenta: Mapped[int]
+    hasta: Mapped[datetime] = mapped_column(index=True)

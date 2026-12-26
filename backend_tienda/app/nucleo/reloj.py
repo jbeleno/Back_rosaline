@@ -1,6 +1,15 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+
+from .ajustes import ajustes
 
 
 def ahora() -> datetime:
-    """Hora UTC sin zona, como las columnas TIMESTAMP."""
-    return datetime.now(UTC).replace(tzinfo=None)
+    return datetime.now(UTC)
+
+
+def ahora_en_la_tienda() -> datetime:
+    return datetime.now(ajustes().zona)
+
+
+def hoy_en_la_tienda() -> date:
+    return ahora_en_la_tienda().date()

@@ -1,81 +1,144 @@
-from collections.abc import Callable
-from datetime import datetime
-from enum import StrEnum
-from typing import Annotated
+from datetime import date, datetime, time
+from typing import Annotated, Self
+from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from ..catalogo.esquemas import Producto
-from ..clientes.esquemas import Cliente
-from .modelos import EstadoPedido, MetodoPago
+from ..carritos.esquemas import Linea
+from ..nucleo.tipos import Correo, Dinero, Indicaciones, Opcional, Telefono, Texto
+from ..pagos.modelos import MetodoPago
+from .modelos import EstadoPedido, Modalidad
 
-
-def _uno_de(que: str, por_defecto: StrEnum) -> Callable[[str | None], str]:
-    """null se admite y equivale al valor por defecto."""
-    valores = [valor.value for valor in type(por_defecto)]
-
-    def comprobar(valor: str | None) -> str:
-        if valor and valor not in valores:
-            raise ValueError(f"El {que} debe ser uno de: {', '.join(valores)}")
-        return valor or por_defecto
-
-    return comprobar
+Nota = Annotated[Annotated[str, StringConstraints(max_length=300, strip_whitespace=True)] | None, Opcional]
 
 
-class PedidoBase(BaseModel):
-    id_cliente: int = Field(gt=0, description="ID del cliente")
-    estado: Annotated[str | None, AfterValidator(_uno_de("estado", EstadoPedido.pendiente))] = (
-        EstadoPedido.pendiente
+class Compra(BaseModel):
+    clave: UUID = Field(
+        description="La genera el navegador una vez por compra: repetirla no crea otro pedido"
     )
-    direccion_envio: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
-    metodo_pago: Annotated[str | None, AfterValidator(_uno_de("método de pago", MetodoPago.paypal))] = (
-        MetodoPago.paypal
-    )
-
-
-class PedidoCreate(PedidoBase):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "id_cliente": 1,
-                "estado": "pendiente",
-                "direccion_envio": "Calle Principal 123, Ciudad",
-                "metodo_pago": "PayPal",
-            }
-        }
+    lineas: Annotated[list[Linea], Field(min_length=1, max_length=50)]
+    nombre: Annotated[str, Texto]
+    correo: Correo
+    telefono: Telefono
+    modalidad: Modalidad
+    direccion: Annotated[
+        Annotated[str, StringConstraints(max_length=255, strip_whitespace=True)] | None, Opcional
+    ] = None
+    indicaciones: Indicaciones = None
+    nota: Nota = None
+    entrega_fecha: date
+    entrega_desde: time
+    metodo_pago: MetodoPago
+    total_esperado: Dinero = Field(
+        description="Lo que vio quien compra; si ya no es ese, no se crea el pedido"
     )
 
+    @model_validator(mode="after")
+    def _coherente(self) -> Self:
+        if self.modalidad == Modalidad.domicilio and not self.direccion:
+            raise ValueError("Falta la dirección de entrega")
+        productos = [linea.id_producto for linea in self.lineas]
+        if len(set(productos)) != len(productos):
+            raise ValueError("Hay un producto repetido")
+        return self
 
-class Pedido(PedidoBase):
+
+class LineaPedido(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id_pedido: int
-    paypal_order_id: str | None = None
+    id_producto: int
+    nombre: str
+    cantidad: int
+    precio_unitario: Dinero
+    subtotal: Dinero
+
+
+class PedidoEnLista(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    codigo: str
+    estado: EstadoPedido
     fecha_pedido: datetime
-    cliente: Cliente
+    modalidad: Modalidad
+    entrega_fecha: date | None
+    entrega_desde: time | None
+    entrega_hasta: time | None
+    metodo_pago: MetodoPago
+    moneda: str
+    total: Dinero
+    pagado: bool
+    lineas: list[LineaPedido]
 
 
-class DetallePedidoBase(BaseModel):
-    id_pedido: int = Field(gt=0, description="ID del pedido")
-    id_producto: int = Field(gt=0, description="ID del producto")
-    cantidad: int = Field(gt=0, le=1000, description="Cantidad del producto")
+class PedidoDeTienda(PedidoEnLista):
+    nombre: str
+    telefono: str | None
+    direccion: str | None
+    nota: str | None
+    por_devolver: bool
 
 
-class DetallePedidoCreate(DetallePedidoBase):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {"id_pedido": 1, "id_producto": 1, "cantidad": 2, "precio_unitario": 25.99}
-        }
-    )
-
-    precio_unitario: float | None = Field(default=None, description="Ignorado: lo calcula el servidor")
-
-
-class DetallePedido(DetallePedidoBase):
+class CambioDeEstado(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    precio_unitario: float
-    id_detalle: int
-    subtotal: float
-    pedido: Pedido
-    producto: Producto
+    estado: EstadoPedido
+    fecha: datetime
+    nota: str | None
+
+
+class Contacto(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    nombre: str
+    correo: str | None
+    telefono: str | None
+    direccion: str | None
+    indicaciones: str | None
+    nota: str | None
+
+
+class Pedido(PedidoEnLista):
+    subtotal: Dinero
+    costo_envio: Dinero
+    reserva_expira: datetime | None
+    cancelable: bool
+    por_devolver: bool
+    historial: list[CambioDeEstado]
+    contacto: Contacto | None = Field(None, description="Solo para quien compró con su cuenta y la tienda")
+
+
+class OrdenDePago(BaseModel):
+    orden: str
+
+
+class NuevoEstado(BaseModel):
+    estado: EstadoPedido
+    nota: Nota = None
+
+
+class PorHornear(BaseModel):
+    id_producto: int
+    nombre: str
+    cantidad: int
+    faltan: int = Field(description="Las de pedidos que todavía no están listos")
+
+
+class Tablero(BaseModel):
+    fecha: date
+    cerrado: bool
+    pedidos: list[PedidoDeTienda]
+    hornear: list[PorHornear]
+    por_cobrar: Dinero
+    moneda: str
+    atrasados: int = Field(description="Pedidos de días anteriores sin entregar")
+    por_revisar: int = Field(description="Pagos retenidos o que no cuadran")
+
+
+class Tienda(BaseModel):
+    moneda: str
+    pago_en_linea: bool
+    pago_simulado: bool
+    paypal_client_id: str | None
+    pago_al_recibir: bool
+    costo_domicilio: Dinero
+    reserva_minutos: int

@@ -1,31 +1,17 @@
 from fastapi import APIRouter
+from sqlalchemy import text
+
+from .base_datos import Sesion
 
 rutas = APIRouter(tags=["Sistema"])
 
-SERVICIO = "backend-tienda"
+
+@rutas.get("/", summary="Qué servicio es este")
+def raiz() -> dict[str, str]:
+    return {"servicio": "Rosaline Bakery", "documentacion": "/docs", "salud": "/health"}
 
 
-@rutas.get("/", summary="Información del API", response_description="Información básica del servicio")
-def root():  # type: ignore[no-untyped-def]
-    """
-    Endpoint raíz para verificar que el servidor está funcionando.
-
-    Retorna información básica sobre el API y enlaces a la documentación.
-    """
-    return {
-        "status": "ok",
-        "message": "API funcionando correctamente",
-        "service": SERVICIO,
-        "docs": "/docs",
-        "health": "/health",
-    }
-
-
-@rutas.get("/health", summary="Health Check", response_description="Estado de salud del servicio")
-def health_check():  # type: ignore[no-untyped-def]
-    """
-    Endpoint de health check para monitoreo.
-
-    Útil para verificar que el servicio está en funcionamiento.
-    """
-    return {"status": "healthy", "service": SERVICIO}
+@rutas.get("/health", summary="Responde si la API y su base de datos están en marcha")
+def salud(db: Sesion) -> dict[str, str]:
+    db.execute(text("SELECT 1"))
+    return {"estado": "ok"}

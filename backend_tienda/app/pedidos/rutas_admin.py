@@ -1,0 +1,49 @@
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, BackgroundTasks, Query
+
+from ..nucleo.base_datos import Sesion
+from ..nucleo.paginacion import Listado, Pagina
+from ..nucleo.reloj import hoy_en_la_tienda
+from ..usuarios.identidad import Admin
+from . import consultas, correos, estados, tablero
+from .esquemas import Contacto, NuevoEstado, Pedido, PedidoDeTienda, Tablero
+from .modelos import EstadoPedido
+
+rutas = APIRouter(prefix="/admin", tags=["Administración: pedidos"])
+
+
+@rutas.get("/tablero", summary="El día: qué se entrega y qué hay que hornear", response_model=Tablero)
+def dia(_: Admin, db: Sesion, fecha: date | None = None) -> dict[str, Any]:
+    return tablero.del_dia(db, fecha or hoy_en_la_tienda())
+
+
+@rutas.get("/pedidos", summary="Todos los pedidos", response_model=Listado[PedidoDeTienda])
+def listar(
+    _: Admin,
+    db: Sesion,
+    pagina: Pagina,
+    estado: EstadoPedido | None = None,
+    entrega: date | None = None,
+    buscar: Annotated[
+        str | None, Query(max_length=100, description="Código, nombre, correo o teléfono")
+    ] = None,
+) -> dict[str, Any]:
+    return consultas.listar(db, pagina, estado, buscar, entrega)
+
+
+@rutas.put("/pedidos/{codigo}/estado", summary="Cambiar el estado de un pedido")
+def cambiar_estado(
+    codigo: str, datos: NuevoEstado, quien: Admin, db: Sesion, despues: BackgroundTasks
+) -> Pedido:
+    """Entregarlo lo da por cobrado; cancelarlo devuelve las existencias."""
+    pedido = consultas.bloquear(db, codigo)
+    estados.cambiar(db, pedido, datos.estado, quien.id_usuario, datos.nota)
+    db.commit()
+    if mensaje := correos.de_estado(pedido):
+        despues.add_task(correos.enviar, mensaje)
+    completo = consultas.por_codigo(db, codigo)
+    respuesta = Pedido.model_validate(completo)
+    respuesta.contacto = Contacto.model_validate(completo)
+    return respuesta

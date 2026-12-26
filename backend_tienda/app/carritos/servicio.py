@@ -1,68 +1,31 @@
+from collections.abc import Sequence
+
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..catalogo.modelos import Producto
-from ..catalogo.servicio import exigir_disponible
-from ..clientes.modelos import Cliente
-from ..nucleo.errores import ErrorDeNegocio, NoEncontrado
-from ..nucleo.reloj import ahora
-from .esquemas import CarritoCreate, DetalleCarritoCreate
-from .modelos import ACTIVO, Carrito, DetalleCarrito
+from .esquemas import Linea
+from .modelos import LineaCarrito
 
 
-def crear(db: Session, datos: CarritoCreate) -> Carrito:
-    if db.get(Cliente, datos.id_cliente) is None:
-        raise NoEncontrado(f"Cliente con ID {datos.id_cliente} no encontrado")
-    carrito = Carrito(**datos.model_dump(), fecha_creacion=ahora())
-    db.add(carrito)
-    db.commit()
-    return carrito
+def leer(db: Session, id_usuario: int) -> Sequence[LineaCarrito]:
+    return db.scalars(
+        select(LineaCarrito).where(LineaCarrito.id_usuario == id_usuario).order_by(LineaCarrito.id_producto)
+    ).all()
 
 
-def actualizar(db: Session, carrito: Carrito, datos: CarritoCreate) -> Carrito:
-    carrito.id_cliente = datos.id_cliente
-    carrito.estado = datos.estado or ACTIVO
-    db.commit()
-    return carrito
+def vaciar(db: Session, id_usuario: int) -> None:
+    db.execute(delete(LineaCarrito).where(LineaCarrito.id_usuario == id_usuario))
 
 
-def _producto_y_carrito(db: Session, datos: DetalleCarritoCreate, si_cerrado: str) -> Producto:
-    """El producto que se va a poner, con el carrito de destino ya comprobado."""
-    carrito = db.get(Carrito, datos.id_carrito)
-    if carrito is None:
-        raise NoEncontrado(f"Carrito con ID {datos.id_carrito} no encontrado")
-    producto = db.get(Producto, datos.id_producto)
-    if producto is None:
-        raise NoEncontrado(f"Producto con ID {datos.id_producto} no encontrado")
-    if carrito.estado != ACTIVO:
-        raise ErrorDeNegocio(si_cerrado.format(carrito.estado))
-    return producto
-
-
-def crear_linea(db: Session, datos: DetalleCarritoCreate) -> DetalleCarrito:
-    producto = _producto_y_carrito(db, datos, "No se pueden agregar productos a un carrito con estado '{}'")
-    exigir_disponible(producto, datos.cantidad)
-    linea = DetalleCarrito(
-        id_carrito=datos.id_carrito,
-        id_producto=datos.id_producto,
-        cantidad=datos.cantidad,
-        precio_unitario=producto.precio,
-        subtotal=datos.cantidad * producto.precio,
+def reemplazar(db: Session, id_usuario: int, lineas: list[Linea]) -> Sequence[LineaCarrito]:
+    """Deja el carrito como lo tiene el navegador; un producto que ya no existe se queda fuera."""
+    cantidades = {linea.id_producto: linea.cantidad for linea in lineas}
+    existen = db.scalars(select(Producto.id_producto).where(Producto.id_producto.in_(cantidades))).all()
+    vaciar(db, id_usuario)
+    db.add_all(
+        LineaCarrito(id_usuario=id_usuario, id_producto=producto, cantidad=cantidades[producto])
+        for producto in existen
     )
-    db.add(linea)
     db.commit()
-    return linea
-
-
-def actualizar_linea(db: Session, linea: DetalleCarrito, datos: DetalleCarritoCreate) -> DetalleCarrito:
-    producto = _producto_y_carrito(
-        db, datos, "No se puede modificar un detalle de carrito cuando el carrito está en estado '{}'"
-    )
-    if (datos.id_producto, datos.cantidad) != (linea.id_producto, linea.cantidad):
-        exigir_disponible(producto, datos.cantidad)
-    linea.id_carrito = datos.id_carrito
-    linea.id_producto = datos.id_producto
-    linea.cantidad = datos.cantidad
-    linea.precio_unitario = producto.precio
-    linea.subtotal = datos.cantidad * producto.precio
-    db.commit()
-    return linea
+    return leer(db, id_usuario)

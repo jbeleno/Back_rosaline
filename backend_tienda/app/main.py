@@ -1,84 +1,84 @@
 """Monta la aplicación: middleware, respuestas de error y las rutas de cada dominio."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import inspect
+from fastapi.routing import APIRoute
 
+from .agenda import rutas as agenda
 from .auditoria import rutas as auditoria
-from .auditoria.contexto import registrar_auditoria
-from .bajas import rutas as bajas
 from .carritos import rutas as carritos
-from .carritos import rutas_lineas as lineas_de_carrito
-from .catalogo import rutas_categorias, rutas_productos
+from .catalogo import rutas as catalogo
+from .catalogo import rutas_admin as catalogo_admin
 from .clientes import rutas as clientes
-from .modelos import Base
+from .clientes import rutas_admin as clientes_admin
+from .nucleo import (
+    autoria,  # noqa: F401  escucha las sesiones para la auditoría
+    medios,
+)
 from .nucleo import rutas as sistema
 from .nucleo.ajustes import ajustes
-from .nucleo.base_datos import engine
-from .nucleo.openapi import DESCRIPCION, ETIQUETAS, documentar_seguridad
 from .nucleo.respuestas import registrar_respuestas_de_error
-from .pagos import rutas as pagos
+from .pedidos import liberador
 from .pedidos import rutas as pedidos
-from .pedidos import rutas_lineas as lineas_de_pedido
-from .usuarios import rutas_sesion, rutas_usuarios
-
-log = logging.getLogger(__name__)
+from .pedidos import rutas_admin as pedidos_admin
+from .usuarios import rutas_cuentas, rutas_sesion
 
 DOMINIOS = [
     sistema,
     rutas_sesion,
-    rutas_usuarios,
     clientes,
-    bajas,
-    rutas_categorias,
-    rutas_productos,
+    catalogo,
     carritos,
-    lineas_de_carrito,
     pedidos,
-    lineas_de_pedido,
-    pagos,
+    pedidos_admin,
+    agenda,
+    catalogo_admin,
+    clientes_admin,
+    rutas_cuentas,
     auditoria,
 ]
 
-
-def _crear_tablas_en_desarrollo() -> None:
-    """Sin migraciones aplicadas, en desarrollo las tablas salen de los modelos."""
-    if ajustes().environment == "development" and "alembic_version" not in inspect(engine).get_table_names():
-        Base.metadata.create_all(bind=engine)
-        log.warning("Tablas creadas a partir de los modelos. En producción usa «alembic upgrade head».")
+logging.basicConfig(
+    level=ajustes().log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 
 
 @asynccontextmanager
 async def _ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
-    _crear_tablas_en_desarrollo()
+    vigilante = asyncio.create_task(liberador.vigilar()) if ajustes().revisar_reservas_segundos else None
     yield
+    if vigilante:
+        vigilante.cancel()
+        with suppress(asyncio.CancelledError):
+            await vigilante
+
+
+def _nombre_de_operacion(ruta: APIRoute) -> str:
+    """`pedidos_comprar`: de aquí salen los nombres de los tipos que genera el frontend."""
+    return f"{ruta.endpoint.__module__.removeprefix('app.').replace('.', '_')}_{ruta.name}"
 
 
 app = FastAPI(
     title="API Rosaline Bakery",
-    description=DESCRIPCION,
-    version="1.0.0",
-    contact={"name": "Soporte Rosaline Bakery", "email": "soporte@rosalinebakery.com"},
-    license_info={"name": "Proprietary"},
-    openapi_tags=ETIQUETAS,
+    summary="Catálogo, pedidos por encargo y administración de la pastelería.",
+    version="2.0.0",
     lifespan=_ciclo_de_vida,
+    generate_unique_id_function=_nombre_de_operacion,
 )
 
 registrar_respuestas_de_error(app)
-registrar_auditoria(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ajustes().origenes_cors,
-    # Con «*» el navegador no admite credenciales
-    allow_credentials=ajustes().origenes_cors != ["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=86400,
 )
-documentar_seguridad(app)
-
+medios.servir(app)
 for dominio in DOMINIOS:
     app.include_router(dominio.rutas)

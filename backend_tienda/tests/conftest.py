@@ -1,130 +1,131 @@
 import os
+import tempfile
+from collections.abc import Iterator
 
 import pytest
+
+from .postgres import url
+
+os.environ |= {
+    "DATABASE_URL": url(),
+    "SECRET_KEY": "clave-solo-para-pruebas-0123456789abcdef",
+    "ENVIRONMENT": "development",
+    "CORS_ORIGINS": "http://localhost:3000",
+    "FRONTEND_URL": "http://localhost:3000",
+    "MEDIOS_DIR": tempfile.mkdtemp(prefix="rosaline-medios-"),
+    "MONEDA": "USD",
+    "COSTO_DOMICILIO": "2.50",
+    "REVISAR_RESERVAS_SEGUNDOS": "0",
+    "SMTP_USER": "",
+    "SMTP_PASSWORD": "",
+    "PAYPAL_CLIENT_ID": "",
+    "PAYPAL_CLIENT_SECRET": "",
+    "PAYPAL_SIMULADO": "false",
+}
+
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-# La configuración se lee al importar la aplicación
-os.environ["SECRET_KEY"] = "test_secret_key_for_testing_only_not_for_production"
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
-os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://test.local"
-
-from app.catalogo import servicio as catalogo
-from app.catalogo.esquemas import CategoriaCreate, ProductoCreate
-from app.clientes import servicio as clientes
-from app.clientes.esquemas import ClienteCreate
+from alembic import command
 from app.main import app
-from app.modelos import Base
-from app.nucleo.base_datos import get_db
-from app.usuarios import claves, cuentas
-from app.usuarios.modelos import Rol
+from app.modelos import Base, Categoria, Producto
+from app.nucleo import correo
+from app.nucleo.ajustes import RAIZ
+from app.nucleo.base_datos import SessionLocal, engine
+from app.pagos.servicio import pasarela
+from app.usuarios import claves
 
-engine = create_engine(
-    "sqlite:///:memory:",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-SesionDePrueba = sessionmaker(bind=engine)
+from . import datos
+from .paypal_falso import PayPalFalso
+
+claves.RONDAS = 4
+VACIAR = text(f"TRUNCATE {', '.join(Base.metadata.tables)} RESTART IDENTITY CASCADE")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _esquema() -> None:
+    with engine.begin() as conexion:
+        conexion.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    command.upgrade(Config(RAIZ / "alembic.ini"), "head")
 
 
 @pytest.fixture(autouse=True)
-def bcrypt_rapido(monkeypatch):
-    monkeypatch.setattr(claves, "RONDAS", 4)
+def _base_vacia(_esquema: None) -> Iterator[None]:
+    yield
+    pasarela.cache_clear()
+    with engine.begin() as conexion:
+        conexion.execute(VACIAR)
 
 
 @pytest.fixture
-def db_session():
-    Base.metadata.create_all(bind=engine)
-    with SesionDePrueba() as db:
-        yield db
-    Base.metadata.drop_all(bind=engine)
+def db() -> Iterator[Session]:
+    with SessionLocal() as sesion:
+        yield sesion
 
 
 @pytest.fixture
-def client(db_session):
-    app.dependency_overrides[get_db] = lambda: db_session
-    # Sin «with»: el arranque real tocaría la base de DATABASE_URL, no la de la prueba
-    yield TestClient(app)
-    app.dependency_overrides.clear()
-
-
-def crear_cuenta(db_session, correo, rol="cliente", contraseña="password123"):
-    """Una cuenta ya confirmada: sin eso /login responde 403."""
-    usuario, _ = cuentas.crear(db_session, correo, contraseña, Rol(rol))
-    usuario.email_verificado = "S"
-    db_session.commit()
-    return usuario
-
-
-def get_auth_headers(token):
-    return {"Authorization": f"Bearer {token}"}
-
-
-def pedir_token(client, correo, contraseña="password123"):
-    return client.post("/login", json={"correo": correo, "contraseña": contraseña}).json()["access_token"]
-
-
-def cabeceras(client, correo, contraseña="password123"):
-    return get_auth_headers(pedir_token(client, correo, contraseña))
+def cliente() -> TestClient:
+    """El navegador de alguien sin cuenta."""
+    return TestClient(app)
 
 
 @pytest.fixture
-def usuario_test(db_session):
-    return crear_cuenta(db_session, "test@example.com")
+def buzon(monkeypatch: pytest.MonkeyPatch) -> list[datos.Mensaje]:
+    """Los correos que se habrían enviado."""
+    mensajes: list[datos.Mensaje] = []
+
+    def guardar(para: str, asunto: str, parrafos: list[str], destacado: str | None = None) -> bool:
+        mensajes.append(datos.Mensaje(para, asunto, parrafos, destacado))
+        return True
+
+    monkeypatch.setattr(correo, "enviar", guardar)
+    return mensajes
 
 
 @pytest.fixture
-def usuario_admin_test(db_session):
-    return crear_cuenta(db_session, "admin@example.com", "admin", "admin123")
+def laura(db: Session) -> datos.Persona:
+    return datos.persona(db, "laura@ejemplo.com")
 
 
 @pytest.fixture
-def cliente_test(db_session, usuario_test):
-    return clientes.crear(
-        db_session,
-        ClienteCreate(
-            id_usuario=usuario_test.id_usuario,
-            nombre="Juan",
-            apellido="Pérez",
-            telefono="123456789",
-            direccion="Calle Test 123",
-        ),
-    )
+def otra(db: Session) -> datos.Persona:
+    return datos.persona(db, "otra@ejemplo.com")
 
 
 @pytest.fixture
-def categoria_test(db_session):
-    return catalogo.crear_categoria(
-        db_session,
-        CategoriaCreate(
-            nombre="Electrónica",
-            descripcion_corta="Dispositivos electrónicos",
-            descripcion_larga="Todos los dispositivos electrónicos",
-        ),
-    )
+def admin(db: Session) -> datos.Persona:
+    return datos.persona(db, "admin@ejemplo.com", rol="admin")
 
 
 @pytest.fixture
-def producto_test(db_session, categoria_test):
-    return catalogo.crear_producto(
-        db_session,
-        ProductoCreate(
-            id_categoria=categoria_test.id_categoria,
-            nombre="iPhone 15",
-            descripcion="Smartphone de última generación",
-            cantidad=50,
-            precio=999.99,
-        ),
-    )
+def superadmin(db: Session) -> datos.Persona:
+    return datos.persona(db, "super@ejemplo.com", rol="super_admin")
 
 
 @pytest.fixture
-def token_test(client, usuario_test):
-    return pedir_token(client, usuario_test.correo)
+def categoria(db: Session) -> Categoria:
+    fila = Categoria(nombre="Tradicional", descripcion_corta="Las de siempre", activa=True)
+    db.add(fila)
+    db.commit()
+    return fila
 
 
 @pytest.fixture
-def token_admin_test(client, usuario_admin_test):
-    return pedir_token(client, usuario_admin_test.correo, "admin123")
+def galleta(db: Session, categoria: Categoria) -> Producto:
+    """De vitrina: 3.50 la unidad y quedan cinco."""
+    return datos.producto(db, categoria, "Oreo", "3.50", existencias=5)
+
+
+@pytest.fixture
+def torta(db: Session, categoria: Categoria) -> Producto:
+    """Por encargo, con dos días."""
+    return datos.producto(db, categoria, "Torta de cumpleaños", "30.00", dias_antelacion=2)
+
+
+@pytest.fixture
+def paypal(monkeypatch: pytest.MonkeyPatch) -> Iterator[PayPalFalso]:
+    with PayPalFalso() as servidor:
+        servidor.configurar(monkeypatch)
+        yield servidor

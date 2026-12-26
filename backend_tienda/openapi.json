@@ -1,0 +1,4495 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Rosaline Bakery",
+    "summary": "Catálogo, pedidos por encargo y administración de la pastelería.",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Qué servicio es este",
+        "operationId": "nucleo_rutas_raiz",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Nucleo Rutas Raiz"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Responde si la API y su base de datos están en marcha",
+        "operationId": "nucleo_rutas_salud",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Nucleo Rutas Salud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/login": {
+      "post": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Entrar con correo y contraseña",
+        "operationId": "usuarios_rutas_sesion_entrar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entrar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceso"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usuarios/pin": {
+      "post": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Pedir un código por correo",
+        "description": "Responde lo mismo, y tarda lo mismo, exista o no la cuenta.",
+        "operationId": "usuarios_rutas_sesion_pedir_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedirPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensaje"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usuarios/pin/entrar": {
+      "post": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Entrar con el código y elegir contraseña",
+        "description": "Confirma una cuenta nueva o recupera una existente. Cierra las sesiones abiertas.",
+        "operationId": "usuarios_rutas_sesion_entrar_con_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntrarConPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceso"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usuarios/yo/contraseña": {
+      "put": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Cambiar mi contraseña",
+        "description": "Cierra las demás sesiones y devuelve un token nuevo para esta.",
+        "operationId": "usuarios_rutas_sesion_cambiar_contraseña",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarContrase_a"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceso"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/registro": {
+      "post": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Crear una cuenta",
+        "description": "Envía un código al correo; la cuenta se estrena en `/usuarios/pin/entrar`, eligiendo contraseña.\n\nResponde lo mismo si el correo ya tenía cuenta.",
+        "operationId": "clientes_rutas_registrar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensaje"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/perfil": {
+      "get": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Mi cuenta",
+        "operationId": "clientes_rutas_leer",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Cambiar mi nombre o mi teléfono",
+        "operationId": "clientes_rutas_guardar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCliente"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/perfil/direcciones": {
+      "post": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Guardar una dirección",
+        "operationId": "clientes_rutas_crear_direccion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDireccion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/perfil/direcciones/{id_direccion}": {
+      "put": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Cambiar una dirección",
+        "operationId": "clientes_rutas_cambiar_direccion",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_direccion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Direccion"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDireccion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Perfil"
+        ],
+        "summary": "Borrar una dirección",
+        "operationId": "clientes_rutas_borrar_direccion",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_direccion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Direccion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categorias": {
+      "get": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Categorías a la venta",
+        "operationId": "catalogo_rutas_categorias",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Categoria"
+                  },
+                  "type": "array",
+                  "title": "Response Catalogo Rutas Categorias"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/productos": {
+      "get": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Productos a la venta",
+        "operationId": "catalogo_rutas_productos",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Producto"
+                  },
+                  "type": "array",
+                  "title": "Response Catalogo Rutas Productos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/productos/{id_producto}": {
+      "get": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Un producto a la venta",
+        "operationId": "catalogo_rutas_producto",
+        "parameters": [
+          {
+            "name": "id_producto",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Producto"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/carrito": {
+      "get": {
+        "tags": [
+          "Carrito"
+        ],
+        "summary": "Mi carrito",
+        "description": "Guarda qué y cuánto; el precio es siempre el del catálogo.",
+        "operationId": "carritos_rutas_leer",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Linea"
+                  },
+                  "type": "array",
+                  "title": "Response Carritos Rutas Leer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Carrito"
+        ],
+        "summary": "Guardar mi carrito",
+        "operationId": "carritos_rutas_guardar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/Linea"
+                },
+                "type": "array",
+                "maxItems": 100,
+                "title": "Lineas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Linea"
+                  },
+                  "type": "array",
+                  "title": "Response Carritos Rutas Guardar"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/tienda": {
+      "get": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Moneda, formas de pago y costes",
+        "operationId": "pedidos_rutas_tienda",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tienda"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entregas": {
+      "get": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Días y franjas en que se puede entregar",
+        "operationId": "pedidos_rutas_entregas",
+        "parameters": [
+          {
+            "name": "dias_antelacion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 0,
+              "description": "La mayor de los productos pedidos",
+              "default": 0,
+              "title": "Dias Antelacion"
+            },
+            "description": "La mayor de los productos pedidos"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Dia"
+                  },
+                  "title": "Response Pedidos Rutas Entregas"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos": {
+      "post": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Hacer un pedido",
+        "description": "Reserva las existencias y la franja, y congela los precios. No cobra.\n\nSi se paga en línea queda `pendiente` hasta `reserva_expira`; si se paga al recibirlo, `confirmado`.\nUn 409 lleva `motivo`: `existencias` (con `problemas`), `precio` o `entrega`.",
+        "operationId": "pedidos_rutas_comprar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Compra"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Mis pedidos",
+        "description": "Incluye los que se hicieron sin cuenta con el mismo correo.",
+        "operationId": "pedidos_rutas_mis_pedidos",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_PedidoEnLista_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{codigo}": {
+      "get": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Seguir un pedido",
+        "description": "Basta con el código. Los datos de contacto solo los ve quien compró, con su cuenta, y la tienda.",
+        "operationId": "pedidos_rutas_seguir",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{codigo}/cancelar": {
+      "post": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Cancelar un pedido sin pagar",
+        "operationId": "pedidos_rutas_cancelar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{codigo}/paypal": {
+      "post": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Empezar a pagar con PayPal",
+        "description": "El importe lo pone el servidor, no el navegador.",
+        "operationId": "pedidos_rutas_abrir_orden",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdenDePago"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{codigo}/paypal/captura": {
+      "post": {
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Cobrar lo que se aprobó en PayPal",
+        "description": "Se puede repetir sin cobrar dos veces. 402 si PayPal no aceptó el pago.",
+        "operationId": "pedidos_rutas_capturar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tablero": {
+      "get": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "El día: qué se entrega y qué hay que hornear",
+        "operationId": "pedidos_rutas_admin_dia",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fecha"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tablero"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/pedidos": {
+      "get": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Todos los pedidos",
+        "operationId": "pedidos_rutas_admin_listar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EstadoPedido"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "name": "entrega",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entrega"
+            }
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Código, nombre, correo o teléfono",
+              "title": "Buscar"
+            },
+            "description": "Código, nombre, correo o teléfono"
+          },
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_PedidoDeTienda_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/pedidos/{codigo}/estado": {
+      "put": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Cambiar el estado de un pedido",
+        "description": "Entregarlo lo da por cobrado; cancelarlo devuelve las existencias.",
+        "operationId": "pedidos_rutas_admin_cambiar_estado",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevoEstado"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cierres": {
+      "get": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Próximos días cerrados",
+        "operationId": "agenda_rutas_listar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Cierre"
+                  },
+                  "type": "array",
+                  "title": "Response Agenda Rutas Listar"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/cierres/{fecha}": {
+      "put": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Cerrar un día",
+        "description": "No admite más pedidos para ese día. Los que ya tenga siguen en pie.",
+        "operationId": "agenda_rutas_cerrar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Fecha"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCierre"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cierre"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Administración: pedidos"
+        ],
+        "summary": "Volver a abrir un día",
+        "operationId": "agenda_rutas_abrir",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Fecha"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/categorias": {
+      "get": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Todas las categorías",
+        "operationId": "catalogo_rutas_admin_categorias",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Categoria"
+                  },
+                  "type": "array",
+                  "title": "Response Catalogo Rutas Admin Categorias"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Crear una categoría",
+        "operationId": "catalogo_rutas_admin_crear_categoria",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCategoria"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categoria"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/categorias/{id_categoria}": {
+      "put": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Cambiar una categoría",
+        "operationId": "catalogo_rutas_admin_cambiar_categoria",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_categoria",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Categoria"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCategoria"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categoria"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Borrar una categoría vacía",
+        "operationId": "catalogo_rutas_admin_borrar_categoria",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_categoria",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Categoria"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/productos": {
+      "get": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Todos los productos",
+        "operationId": "catalogo_rutas_admin_productos",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buscar"
+            }
+          },
+          {
+            "name": "id_categoria",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id Categoria"
+            }
+          },
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_Producto_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Crear un producto",
+        "operationId": "catalogo_rutas_admin_crear_producto",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/productos/{id_producto}": {
+      "put": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Cambiar un producto",
+        "operationId": "catalogo_rutas_admin_cambiar_producto",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_producto",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Producto"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosProducto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Borrar un producto sin ventas",
+        "operationId": "catalogo_rutas_admin_borrar_producto",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_producto",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Producto"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/productos/{id_producto}/existencias": {
+      "post": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Sumar o restar existencias",
+        "operationId": "catalogo_rutas_admin_cambiar_existencias",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_producto",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Producto"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioDeExistencias"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/productos/{id_producto}/imagen": {
+      "put": {
+        "tags": [
+          "Administración: catálogo"
+        ],
+        "summary": "Poner la foto de un producto",
+        "description": "JPG, PNG o WebP de hasta 10 MB. Se recorta en cuadrado y se guarda en varios tamaños.",
+        "operationId": "catalogo_rutas_admin_poner_imagen",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_producto",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Producto"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_catalogo_rutas_admin_poner_imagen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/clientes": {
+      "get": {
+        "tags": [
+          "Administración: clientes"
+        ],
+        "summary": "Listar clientes",
+        "operationId": "clientes_rutas_admin_listar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nombre, correo o teléfono",
+              "title": "Buscar"
+            },
+            "description": "Nombre, correo o teléfono"
+          },
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_ClienteConCuenta_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/clientes/{id_cliente}": {
+      "put": {
+        "tags": [
+          "Administración: clientes"
+        ],
+        "summary": "Corregir los datos de un cliente",
+        "operationId": "clientes_rutas_admin_corregir",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_cliente",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Cliente"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCliente"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClienteConCuenta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/usuarios": {
+      "get": {
+        "tags": [
+          "Administración: cuentas"
+        ],
+        "summary": "Listar cuentas",
+        "operationId": "usuarios_rutas_cuentas_listar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Rol"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rol"
+            }
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buscar"
+            }
+          },
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_Usuario_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/usuarios/{id_usuario}/rol": {
+      "put": {
+        "tags": [
+          "Administración: cuentas"
+        ],
+        "summary": "Cambiar el rol de una cuenta",
+        "description": "Solo para super administradores.",
+        "operationId": "usuarios_rutas_cuentas_cambiar_rol",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_usuario",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Usuario"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarRol"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/usuarios/{id_usuario}": {
+      "delete": {
+        "tags": [
+          "Administración: cuentas"
+        ],
+        "summary": "Eliminar una cuenta",
+        "operationId": "usuarios_rutas_cuentas_borrar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_usuario",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Id Usuario"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auditoria": {
+      "get": {
+        "tags": [
+          "Administración: auditoría"
+        ],
+        "summary": "Quién cambió qué y cuándo",
+        "description": "Lo escriben los triggers de PostgreSQL: recoge también lo que se cambie fuera de la API.",
+        "operationId": "auditoria_rutas_listar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "saltar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Saltar"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "tabla",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tabla"
+            }
+          },
+          {
+            "name": "registro",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Registro"
+            }
+          },
+          {
+            "name": "accion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "INSERT",
+                    "UPDATE",
+                    "DELETE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accion"
+            }
+          },
+          {
+            "name": "usuario",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Usuario"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Desde"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hasta"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listado_AuditLog_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Acceso": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "correo",
+          "rol"
+        ],
+        "title": "Acceso"
+      },
+      "AuditLog": {
+        "properties": {
+          "id_audit": {
+            "type": "integer",
+            "title": "Id Audit"
+          },
+          "tabla_nombre": {
+            "type": "string",
+            "title": "Tabla Nombre"
+          },
+          "registro_id": {
+            "type": "integer",
+            "title": "Registro Id"
+          },
+          "accion": {
+            "type": "string",
+            "title": "Accion"
+          },
+          "usuario_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usuario Id"
+          },
+          "usuario_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usuario Email"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "datos_anteriores": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Anteriores"
+          },
+          "datos_nuevos": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Nuevos"
+          },
+          "cambios": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cambios"
+          },
+          "fecha_accion": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Accion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_audit",
+          "tabla_nombre",
+          "registro_id",
+          "accion",
+          "usuario_id",
+          "usuario_email",
+          "ip_address",
+          "endpoint",
+          "datos_anteriores",
+          "datos_nuevos",
+          "cambios",
+          "fecha_accion"
+        ],
+        "title": "AuditLog"
+      },
+      "Body_catalogo_rutas_admin_poner_imagen": {
+        "properties": {
+          "foto": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Foto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "foto"
+        ],
+        "title": "Body_catalogo_rutas_admin_poner_imagen"
+      },
+      "CambiarContrase_a": {
+        "properties": {
+          "actual": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Actual"
+          },
+          "nueva": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "Nueva"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actual",
+          "nueva"
+        ],
+        "title": "CambiarContraseña"
+      },
+      "CambiarRol": {
+        "properties": {
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rol"
+        ],
+        "title": "CambiarRol"
+      },
+      "CambioDeEstado": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPedido"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "fecha",
+          "nota"
+        ],
+        "title": "CambioDeEstado"
+      },
+      "CambioDeExistencias": {
+        "properties": {
+          "cambio": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Cambio",
+            "description": "Unidades que entran o que salen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cambio"
+        ],
+        "title": "CambioDeExistencias"
+      },
+      "Categoria": {
+        "properties": {
+          "id_categoria": {
+            "type": "integer",
+            "title": "Id Categoria"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "descripcion_corta": {
+            "type": "string",
+            "title": "Descripcion Corta"
+          },
+          "descripcion_larga": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion Larga"
+          },
+          "activa": {
+            "type": "boolean",
+            "title": "Activa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_categoria",
+          "nombre",
+          "descripcion_corta",
+          "descripcion_larga",
+          "activa"
+        ],
+        "title": "Categoria"
+      },
+      "Cierre": {
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fecha"
+        ],
+        "title": "Cierre"
+      },
+      "Cliente": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellido": {
+            "type": "string",
+            "title": "Apellido"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          },
+          "id_cliente": {
+            "type": "integer",
+            "title": "Id Cliente"
+          },
+          "fecha_registro": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Registro"
+          },
+          "direcciones": {
+            "items": {
+              "$ref": "#/components/schemas/Direccion"
+            },
+            "type": "array",
+            "title": "Direcciones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "apellido",
+          "id_cliente",
+          "fecha_registro",
+          "direcciones"
+        ],
+        "title": "Cliente"
+      },
+      "ClienteConCuenta": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellido": {
+            "type": "string",
+            "title": "Apellido"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          },
+          "id_cliente": {
+            "type": "integer",
+            "title": "Id Cliente"
+          },
+          "fecha_registro": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Registro"
+          },
+          "direcciones": {
+            "items": {
+              "$ref": "#/components/schemas/Direccion"
+            },
+            "type": "array",
+            "title": "Direcciones"
+          },
+          "id_usuario": {
+            "type": "integer",
+            "title": "Id Usuario"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "verificado": {
+            "type": "boolean",
+            "title": "Verificado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "apellido",
+          "id_cliente",
+          "fecha_registro",
+          "direcciones",
+          "id_usuario",
+          "correo",
+          "verificado"
+        ],
+        "title": "ClienteConCuenta"
+      },
+      "Compra": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Clave",
+            "description": "La genera el navegador una vez por compra: repetirla no crea otro pedido"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/Linea"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lineas"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "correo": {
+            "type": "string",
+            "maxLength": 255,
+            "format": "email",
+            "title": "Correo"
+          },
+          "telefono": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 7,
+            "pattern": "^\\+?[\\d\\s()-]+$",
+            "title": "Telefono"
+          },
+          "modalidad": {
+            "$ref": "#/components/schemas/Modalidad"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "indicaciones": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicaciones"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "entrega_fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Entrega Fecha"
+          },
+          "entrega_desde": {
+            "type": "string",
+            "format": "time",
+            "title": "Entrega Desde"
+          },
+          "metodo_pago": {
+            "$ref": "#/components/schemas/MetodoPago"
+          },
+          "total_esperado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total Esperado",
+            "description": "Lo que vio quien compra; si ya no es ese, no se crea el pedido"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "lineas",
+          "nombre",
+          "correo",
+          "telefono",
+          "modalidad",
+          "entrega_fecha",
+          "entrega_desde",
+          "metodo_pago",
+          "total_esperado"
+        ],
+        "title": "Compra"
+      },
+      "Contacto": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "correo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "indicaciones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicaciones"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "correo",
+          "telefono",
+          "direccion",
+          "indicaciones",
+          "nota"
+        ],
+        "title": "Contacto"
+      },
+      "DatosCategoria": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "descripcion_corta": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Descripcion Corta"
+          },
+          "descripcion_larga": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion Larga"
+          },
+          "activa": {
+            "type": "boolean",
+            "title": "Activa",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "descripcion_corta"
+        ],
+        "title": "DatosCategoria"
+      },
+      "DatosCierre": {
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "title": "DatosCierre"
+      },
+      "DatosCliente": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "apellido": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Apellido"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 7,
+                "pattern": "^\\+?[\\d\\s()-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "apellido"
+        ],
+        "title": "DatosCliente"
+      },
+      "DatosDireccion": {
+        "properties": {
+          "direccion": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Direccion"
+          },
+          "indicaciones": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicaciones"
+          },
+          "principal": {
+            "type": "boolean",
+            "title": "Principal",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "direccion"
+        ],
+        "title": "DatosDireccion"
+      },
+      "DatosProducto": {
+        "properties": {
+          "id_categoria": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Id Categoria"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descripcion"
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999999.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Precio"
+          },
+          "dias_antelacion": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Dias Antelacion",
+            "default": 0
+          },
+          "imagen_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^(https?://\\S+|/\\S+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagen Url"
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_categoria",
+          "nombre",
+          "descripcion",
+          "precio"
+        ],
+        "title": "DatosProducto",
+        "description": "Las existencias no están aquí: se cambian sumando o restando, para no pisar una venta."
+      },
+      "Dia": {
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "franjas": {
+            "items": {
+              "$ref": "#/components/schemas/Franja"
+            },
+            "type": "array",
+            "title": "Franjas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fecha",
+          "franjas"
+        ],
+        "title": "Dia"
+      },
+      "Direccion": {
+        "properties": {
+          "direccion": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Direccion"
+          },
+          "indicaciones": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicaciones"
+          },
+          "principal": {
+            "type": "boolean",
+            "title": "Principal",
+            "default": false
+          },
+          "id_direccion": {
+            "type": "integer",
+            "title": "Id Direccion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direccion",
+          "id_direccion"
+        ],
+        "title": "Direccion"
+      },
+      "Entrar": {
+        "properties": {
+          "correo": {
+            "type": "string",
+            "maxLength": 255,
+            "format": "email",
+            "title": "Correo"
+          },
+          "contraseña": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Contraseña"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correo",
+          "contraseña"
+        ],
+        "title": "Entrar"
+      },
+      "EntrarConPin": {
+        "properties": {
+          "correo": {
+            "type": "string",
+            "maxLength": 255,
+            "format": "email",
+            "title": "Correo"
+          },
+          "contraseña": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "Contraseña"
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^\\d{8}$",
+            "title": "Pin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correo",
+          "contraseña",
+          "pin"
+        ],
+        "title": "EntrarConPin"
+      },
+      "EstadoPedido": {
+        "type": "string",
+        "enum": [
+          "pendiente",
+          "confirmado",
+          "en_preparacion",
+          "listo",
+          "en_camino",
+          "entregado",
+          "cancelado"
+        ],
+        "title": "EstadoPedido"
+      },
+      "Franja": {
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "time",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "time",
+            "title": "Hasta"
+          },
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta",
+          "disponible"
+        ],
+        "title": "Franja"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Linea": {
+        "properties": {
+          "id_producto": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Id Producto"
+          },
+          "cantidad": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Cantidad"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_producto",
+          "cantidad"
+        ],
+        "title": "Linea"
+      },
+      "LineaPedido": {
+        "properties": {
+          "id_producto": {
+            "type": "integer",
+            "title": "Id Producto"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "cantidad": {
+            "type": "integer",
+            "title": "Cantidad"
+          },
+          "precio_unitario": {
+            "type": "number",
+            "title": "Precio Unitario"
+          },
+          "subtotal": {
+            "type": "number",
+            "title": "Subtotal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_producto",
+          "nombre",
+          "cantidad",
+          "precio_unitario",
+          "subtotal"
+        ],
+        "title": "LineaPedido"
+      },
+      "Listado_AuditLog_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLog"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[AuditLog]"
+      },
+      "Listado_ClienteConCuenta_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/ClienteConCuenta"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[ClienteConCuenta]"
+      },
+      "Listado_PedidoDeTienda_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/PedidoDeTienda"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[PedidoDeTienda]"
+      },
+      "Listado_PedidoEnLista_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/PedidoEnLista"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[PedidoEnLista]"
+      },
+      "Listado_Producto_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[Producto]"
+      },
+      "Listado_Usuario_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/Usuario"
+            },
+            "type": "array",
+            "title": "Datos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datos",
+          "total"
+        ],
+        "title": "Listado[Usuario]"
+      },
+      "Mensaje": {
+        "properties": {
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mensaje"
+        ],
+        "title": "Mensaje"
+      },
+      "MetodoPago": {
+        "type": "string",
+        "enum": [
+          "paypal",
+          "efectivo",
+          "tarjeta"
+        ],
+        "title": "MetodoPago"
+      },
+      "Modalidad": {
+        "type": "string",
+        "enum": [
+          "recogida",
+          "domicilio"
+        ],
+        "title": "Modalidad"
+      },
+      "NuevoEstado": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPedido"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "NuevoEstado"
+      },
+      "OrdenDePago": {
+        "properties": {
+          "orden": {
+            "type": "string",
+            "title": "Orden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orden"
+        ],
+        "title": "OrdenDePago"
+      },
+      "Pedido": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPedido"
+          },
+          "fecha_pedido": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Pedido"
+          },
+          "modalidad": {
+            "$ref": "#/components/schemas/Modalidad"
+          },
+          "entrega_fecha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Fecha"
+          },
+          "entrega_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Desde"
+          },
+          "entrega_hasta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Hasta"
+          },
+          "metodo_pago": {
+            "$ref": "#/components/schemas/MetodoPago"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "pagado": {
+            "type": "boolean",
+            "title": "Pagado"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPedido"
+            },
+            "type": "array",
+            "title": "Lineas"
+          },
+          "subtotal": {
+            "type": "number",
+            "title": "Subtotal"
+          },
+          "costo_envio": {
+            "type": "number",
+            "title": "Costo Envio"
+          },
+          "reserva_expira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserva Expira"
+          },
+          "cancelable": {
+            "type": "boolean",
+            "title": "Cancelable"
+          },
+          "por_devolver": {
+            "type": "boolean",
+            "title": "Por Devolver"
+          },
+          "historial": {
+            "items": {
+              "$ref": "#/components/schemas/CambioDeEstado"
+            },
+            "type": "array",
+            "title": "Historial"
+          },
+          "contacto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contacto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo para quien compró con su cuenta y la tienda"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "estado",
+          "fecha_pedido",
+          "modalidad",
+          "entrega_fecha",
+          "entrega_desde",
+          "entrega_hasta",
+          "metodo_pago",
+          "moneda",
+          "total",
+          "pagado",
+          "lineas",
+          "subtotal",
+          "costo_envio",
+          "reserva_expira",
+          "cancelable",
+          "por_devolver",
+          "historial"
+        ],
+        "title": "Pedido"
+      },
+      "PedidoDeTienda": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPedido"
+          },
+          "fecha_pedido": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Pedido"
+          },
+          "modalidad": {
+            "$ref": "#/components/schemas/Modalidad"
+          },
+          "entrega_fecha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Fecha"
+          },
+          "entrega_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Desde"
+          },
+          "entrega_hasta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Hasta"
+          },
+          "metodo_pago": {
+            "$ref": "#/components/schemas/MetodoPago"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "pagado": {
+            "type": "boolean",
+            "title": "Pagado"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPedido"
+            },
+            "type": "array",
+            "title": "Lineas"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "por_devolver": {
+            "type": "boolean",
+            "title": "Por Devolver"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "estado",
+          "fecha_pedido",
+          "modalidad",
+          "entrega_fecha",
+          "entrega_desde",
+          "entrega_hasta",
+          "metodo_pago",
+          "moneda",
+          "total",
+          "pagado",
+          "lineas",
+          "nombre",
+          "telefono",
+          "direccion",
+          "nota",
+          "por_devolver"
+        ],
+        "title": "PedidoDeTienda"
+      },
+      "PedidoEnLista": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoPedido"
+          },
+          "fecha_pedido": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Pedido"
+          },
+          "modalidad": {
+            "$ref": "#/components/schemas/Modalidad"
+          },
+          "entrega_fecha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Fecha"
+          },
+          "entrega_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Desde"
+          },
+          "entrega_hasta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Hasta"
+          },
+          "metodo_pago": {
+            "$ref": "#/components/schemas/MetodoPago"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "pagado": {
+            "type": "boolean",
+            "title": "Pagado"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPedido"
+            },
+            "type": "array",
+            "title": "Lineas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "estado",
+          "fecha_pedido",
+          "modalidad",
+          "entrega_fecha",
+          "entrega_desde",
+          "entrega_hasta",
+          "metodo_pago",
+          "moneda",
+          "total",
+          "pagado",
+          "lineas"
+        ],
+        "title": "PedidoEnLista"
+      },
+      "PedirPin": {
+        "properties": {
+          "correo": {
+            "type": "string",
+            "maxLength": 255,
+            "format": "email",
+            "title": "Correo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correo"
+        ],
+        "title": "PedirPin"
+      },
+      "Perfil": {
+        "properties": {
+          "id_usuario": {
+            "type": "integer",
+            "title": "Id Usuario"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
+          },
+          "cliente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cliente"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_usuario",
+          "correo",
+          "rol",
+          "cliente"
+        ],
+        "title": "Perfil"
+      },
+      "PorHornear": {
+        "properties": {
+          "id_producto": {
+            "type": "integer",
+            "title": "Id Producto"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "cantidad": {
+            "type": "integer",
+            "title": "Cantidad"
+          },
+          "faltan": {
+            "type": "integer",
+            "title": "Faltan",
+            "description": "Las de pedidos que todavía no están listos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_producto",
+          "nombre",
+          "cantidad",
+          "faltan"
+        ],
+        "title": "PorHornear"
+      },
+      "Producto": {
+        "properties": {
+          "id_producto": {
+            "type": "integer",
+            "title": "Id Producto"
+          },
+          "id_categoria": {
+            "type": "integer",
+            "title": "Id Categoria"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion"
+          },
+          "precio": {
+            "type": "number",
+            "title": "Precio"
+          },
+          "existencias": {
+            "type": "integer",
+            "title": "Existencias",
+            "description": "Solo limitan la venta si no es por encargo"
+          },
+          "dias_antelacion": {
+            "type": "integer",
+            "title": "Dias Antelacion",
+            "description": "0 es de vitrina; más, se hace por encargo"
+          },
+          "imagen_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagen Url"
+          },
+          "imagen_anchos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagen Anchos",
+            "description": "Cambia el número antes de `.webp` para pedir otro"
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_producto",
+          "id_categoria",
+          "nombre",
+          "descripcion",
+          "precio",
+          "existencias",
+          "dias_antelacion",
+          "imagen_url",
+          "imagen_anchos",
+          "activo"
+        ],
+        "title": "Producto"
+      },
+      "ProductoNuevo": {
+        "properties": {
+          "id_categoria": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Id Categoria"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descripcion"
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999999.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Precio"
+          },
+          "dias_antelacion": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Dias Antelacion",
+            "default": 0
+          },
+          "imagen_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^(https?://\\S+|/\\S+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagen Url"
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo",
+            "default": true
+          },
+          "existencias": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Existencias",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_categoria",
+          "nombre",
+          "descripcion",
+          "precio"
+        ],
+        "title": "ProductoNuevo"
+      },
+      "Registro": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "apellido": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Apellido"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 7,
+                "pattern": "^\\+?[\\d\\s()-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono"
+          },
+          "correo": {
+            "type": "string",
+            "maxLength": 255,
+            "format": "email",
+            "title": "Correo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre",
+          "apellido",
+          "correo"
+        ],
+        "title": "Registro"
+      },
+      "Rol": {
+        "type": "string",
+        "enum": [
+          "cliente",
+          "admin",
+          "super_admin"
+        ],
+        "title": "Rol"
+      },
+      "Tablero": {
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "cerrado": {
+            "type": "boolean",
+            "title": "Cerrado"
+          },
+          "pedidos": {
+            "items": {
+              "$ref": "#/components/schemas/PedidoDeTienda"
+            },
+            "type": "array",
+            "title": "Pedidos"
+          },
+          "hornear": {
+            "items": {
+              "$ref": "#/components/schemas/PorHornear"
+            },
+            "type": "array",
+            "title": "Hornear"
+          },
+          "por_cobrar": {
+            "type": "number",
+            "title": "Por Cobrar"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "atrasados": {
+            "type": "integer",
+            "title": "Atrasados",
+            "description": "Pedidos de días anteriores sin entregar"
+          },
+          "por_revisar": {
+            "type": "integer",
+            "title": "Por Revisar",
+            "description": "Pagos retenidos o que no cuadran"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fecha",
+          "cerrado",
+          "pedidos",
+          "hornear",
+          "por_cobrar",
+          "moneda",
+          "atrasados",
+          "por_revisar"
+        ],
+        "title": "Tablero"
+      },
+      "Tienda": {
+        "properties": {
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "pago_en_linea": {
+            "type": "boolean",
+            "title": "Pago En Linea"
+          },
+          "pago_simulado": {
+            "type": "boolean",
+            "title": "Pago Simulado"
+          },
+          "paypal_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paypal Client Id"
+          },
+          "pago_al_recibir": {
+            "type": "boolean",
+            "title": "Pago Al Recibir"
+          },
+          "costo_domicilio": {
+            "type": "number",
+            "title": "Costo Domicilio"
+          },
+          "reserva_minutos": {
+            "type": "integer",
+            "title": "Reserva Minutos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "moneda",
+          "pago_en_linea",
+          "pago_simulado",
+          "paypal_client_id",
+          "pago_al_recibir",
+          "costo_domicilio",
+          "reserva_minutos"
+        ],
+        "title": "Tienda"
+      },
+      "Usuario": {
+        "properties": {
+          "id_usuario": {
+            "type": "integer",
+            "title": "Id Usuario"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
+          },
+          "verificado": {
+            "type": "boolean",
+            "title": "Verificado"
+          },
+          "fecha_creacion": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Creacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_usuario",
+          "correo",
+          "rol",
+          "verificado",
+          "fecha_creacion"
+        ],
+        "title": "Usuario"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "El token que devuelve `/login`",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

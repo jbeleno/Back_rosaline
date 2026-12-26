@@ -1,63 +1,94 @@
+from pydantic import BaseModel
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..nucleo.errores import ErrorDeNegocio, NoEncontrado
-from . import consultas
-from .esquemas import CategoriaCreate, ProductoCreate
-from .modelos import ACTIVO, Categoria, Producto
+from ..nucleo.base_datos import Base
+from ..nucleo.errores import Conflicto
+from . import consultas, imagenes
+from .esquemas import DatosCategoria, DatosProducto, ProductoNuevo
+from .modelos import Categoria, Producto
 
 
-def crear_categoria(db: Session, datos: CategoriaCreate) -> Categoria:
-    categoria = Categoria(**datos.model_dump())
+def _copiar(datos: BaseModel, registro: Base) -> None:
+    for campo, valor in datos.model_dump().items():
+        setattr(registro, campo, valor)
+
+
+def _borrar(db: Session, registro: Base, en_uso: str) -> None:
+    db.delete(registro)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise Conflicto(en_uso) from error
+
+
+def guardar_categoria(db: Session, datos: DatosCategoria, id_categoria: int | None = None) -> Categoria:
+    categoria = consultas.categoria(db, id_categoria) if id_categoria else Categoria()
+    _copiar(datos, categoria)
     db.add(categoria)
     db.commit()
     return categoria
 
 
-def actualizar_categoria(db: Session, id_categoria: int, datos: CategoriaCreate) -> Categoria:
-    categoria = consultas.categoria(db, id_categoria)
-    for campo, valor in datos.model_dump().items():
-        setattr(categoria, campo, valor)
-    db.commit()
-    return categoria
-
-
-def _exigir_categoria_activa(db: Session, id_categoria: int, si_inactiva: str) -> None:
-    categoria = db.get(Categoria, id_categoria)
-    if categoria is None:
-        raise NoEncontrado(f"Categoría con ID {id_categoria} no encontrada")
-    if categoria.estado != ACTIVO:
-        raise ErrorDeNegocio(si_inactiva.format(categoria.nombre))
-
-
-def crear_producto(db: Session, datos: ProductoCreate) -> Producto:
-    _exigir_categoria_activa(
-        db, datos.id_categoria, "No se pueden crear productos en la categoría '{}' porque está inactiva"
+def borrar_categoria(db: Session, id_categoria: int) -> None:
+    _borrar(
+        db, consultas.categoria(db, id_categoria), "Tiene productos: muévelos a otra o desactiva la categoría"
     )
-    producto = Producto(**datos.model_dump())
+
+
+def crear_producto(db: Session, datos: ProductoNuevo) -> Producto:
+    consultas.categoria(db, datos.id_categoria)
+    producto = Producto()
+    _copiar(datos, producto)
     db.add(producto)
     db.commit()
     return producto
 
 
-def actualizar_producto(db: Session, id_producto: int, datos: ProductoCreate) -> Producto:
+def actualizar_producto(db: Session, id_producto: int, datos: DatosProducto) -> Producto:
     producto = consultas.producto(db, id_producto)
-    if datos.id_categoria != producto.id_categoria:
-        _exigir_categoria_activa(
-            db, datos.id_categoria, "No se puede asignar el producto a la categoría '{}' porque está inactiva"
-        )
-    for campo, valor in datos.model_dump().items():
-        setattr(producto, campo, valor)
+    consultas.categoria(db, datos.id_categoria)
+    anterior = producto.imagen_url
+    _copiar(datos, producto)
+    if producto.imagen_url != anterior:
+        producto.imagen_anchos = None
     db.commit()
+    if producto.imagen_url != anterior:
+        imagenes.borrar(anterior)
     return producto
 
 
-def exigir_disponible(producto: Producto, cantidad: int) -> None:
-    if producto.estado != ACTIVO:
-        raise ErrorDeNegocio(
-            f"El producto '{producto.nombre}' no está disponible (estado: {producto.estado})"
-        )
-    if producto.cantidad < cantidad:
-        raise ErrorDeNegocio(
-            f"Inventario insuficiente para el producto {producto.nombre}. "
-            f"Disponible: {producto.cantidad}, Solicitado: {cantidad}"
-        )
+def cambiar_existencias(db: Session, id_producto: int, cambio: int) -> Producto:
+    """Suma sobre lo que haya en ese momento: una venta simultánea no se pierde."""
+    producto = consultas.producto(db, id_producto)
+    quedan = db.scalar(
+        update(Producto)
+        .where(Producto.id_producto == id_producto, Producto.existencias + cambio >= 0)
+        .values(existencias=Producto.existencias + cambio)
+        .returning(Producto.existencias)
+        .execution_options(synchronize_session=False)
+    )
+    if quedan is None:
+        db.refresh(producto)
+        raise Conflicto(f"Solo quedan {producto.existencias}")
+    db.commit()
+    db.refresh(producto)
+    return producto
+
+
+def poner_imagen(db: Session, id_producto: int, contenido: bytes) -> Producto:
+    producto = consultas.producto(db, id_producto)
+    anterior = producto.imagen_url
+    producto.imagen_url, producto.imagen_anchos = imagenes.guardar(contenido)
+    db.commit()
+    imagenes.borrar(anterior)
+    return producto
+
+
+def borrar_producto(db: Session, id_producto: int) -> None:
+    producto = consultas.producto(db, id_producto)
+    imagen = producto.imagen_url
+    _borrar(db, producto, "Aparece en pedidos: desactívalo para dejar de venderlo")
+    imagenes.borrar(imagen)

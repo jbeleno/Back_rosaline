@@ -1,39 +1,54 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from ..usuarios.esquemas import Usuario
-
-Nombre = Annotated[str, StringConstraints(min_length=1, max_length=100, strip_whitespace=True)]
-
-
-class ClienteBase(BaseModel):
-    nombre: Nombre
-    apellido: Nombre
-    telefono: Annotated[str, Field(max_length=20, pattern=r"^\+?[\d\s-]+$")] | None = None
-    direccion: Annotated[str, Field(max_length=255)] | None = None
+from ..nucleo.tipos import Correo, Indicaciones, Nombre, Telefono
+from ..usuarios.modelos import Rol
 
 
-class ClienteCreate(ClienteBase):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "id_usuario": 1,
-                "nombre": "Juan",
-                "apellido": "Pérez",
-                "telefono": "+1234567890",
-                "direccion": "Calle Principal 123",
-            }
-        }
-    )
-
-    id_usuario: int = Field(gt=0, description="ID del usuario asociado")
+class DatosDireccion(BaseModel):
+    direccion: Annotated[str, StringConstraints(min_length=5, max_length=255, strip_whitespace=True)]
+    indicaciones: Indicaciones = None
+    principal: bool = False
 
 
-class Cliente(ClienteBase):
+class Direccion(DatosDireccion):
     model_config = ConfigDict(from_attributes=True)
 
+    id_direccion: int
+
+
+class DatosCliente(BaseModel):
+    nombre: Nombre
+    apellido: Nombre
+    telefono: Telefono | None = None
+
+
+class Registro(DatosCliente):
+    correo: Correo
+
+
+class Cliente(DatosCliente):
+    model_config = ConfigDict(from_attributes=True)
+
+    # Lo guardado se devuelve como esté, aunque hoy no pasara la validación de entrada
+    nombre: str
+    apellido: str
+    telefono: str | None = None
     id_cliente: int
     fecha_registro: datetime
-    usuario: Usuario
+    direcciones: list[Direccion]
+
+
+class Perfil(BaseModel):
+    id_usuario: int
+    correo: str
+    rol: Rol
+    cliente: Cliente | None
+
+
+class ClienteConCuenta(Cliente):
+    id_usuario: int
+    correo: str
+    verificado: bool

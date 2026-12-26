@@ -1,6 +1,6 @@
 [project]
 name = "rosaline-backend"
-version = "1.0.0"
+version = "2.0.0"
 description = "API REST de la tienda online Rosaline Bakery"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -8,10 +8,12 @@ dependencies = [
     "alembic>=1.20.1",
     "bcrypt>=5.1.0",
     "fastapi>=0.168.5",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",
     "pyjwt>=2.15.1",
+    "python-multipart>=0.0.37",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]
@@ -38,6 +40,16 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers --tb=short"
 
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_also = ["if __name__ == .__main__.:"]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 110
@@ -51,7 +63,8 @@ ignore = ["N818"]
 
 [tool.ruff.lint.per-file-ignores]
 "app/pagos/paypal.py" = ["S310"]
-"app/seed.py" = ["S105", "T201"]
+"app/seed.py" = ["E501", "S105", "T201"]
+"app/pedidos/correos.py" = ["RUF001"]
 "app/crear_superadmin.py" = ["T201"]
 "tests/*" = ["ARG", "S"]
 "gunicorn.conf.py" = ["S108"]
@@ -69,15 +82,13 @@ exclude_type_checking_imports = true
 name = "Cada dominio solo conoce a los que tiene debajo"
 type = "layers"
 layers = [
+    "contrato",
     "main",
-    "seed | crear_superadmin | auditoria.contexto",
-    "modelos | bajas",
-    "auditoria.rutas",
-    "auditoria.consultas",
-    "auditoria.modelos",
-    "pagos",
+    "seed | crear_superadmin",
+    "modelos",
+    "auditoria",
     "pedidos",
-    "carritos",
+    "pagos | agenda | carritos",
     "catalogo",
     "clientes",
     "usuarios",

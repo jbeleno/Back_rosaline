@@ -1,5 +1,8 @@
 """Hash de contraseñas con bcrypt."""
 
+import secrets
+from functools import cache
+
 import bcrypt
 
 RONDAS = 12
@@ -14,5 +17,12 @@ def cifrar(clave: str) -> str:
     return bcrypt.hashpw(_recortar(clave), bcrypt.gensalt(RONDAS)).decode("ascii")
 
 
-def coincide(clave: str, guardada: str) -> bool:
-    return bcrypt.checkpw(_recortar(clave), guardada.encode("ascii"))
+@cache
+def _de_nadie() -> str:
+    return cifrar(secrets.token_hex())
+
+
+def coincide(clave: str, guardada: str | None) -> bool:
+    """Sin contraseña guardada tarda lo mismo: el tiempo no dice si la cuenta existe."""
+    acierta = bcrypt.checkpw(_recortar(clave), (guardada or _de_nadie()).encode("ascii"))
+    return acierta and guardada is not None
