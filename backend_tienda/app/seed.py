@@ -33,7 +33,7 @@ PRODUCTOS = [
 
 def _usuario(db: Session, credenciales: tuple[str, str], rol: str) -> models.Usuario:
     correo, clave = credenciales
-    usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo=correo, contraseña=clave, rol=rol))
+    usuario = crud.crear_usuario(db, schemas.UsuarioCreate(correo=correo, contraseña=clave), rol=rol)
     usuario.email_verificado = "S"
     db.commit()
     return usuario

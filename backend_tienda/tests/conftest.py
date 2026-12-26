@@ -73,9 +73,9 @@ def usuario_test(db_session):
         db_session,
         UsuarioCreate(
             correo="test@example.com",
-            contraseña="password123",
-            rol="cliente"
-        )
+            contraseña="password123"
+        ),
+        rol="cliente",
     )
     return confirmar(db_session, usuario)
 
@@ -90,9 +90,9 @@ def usuario_admin_test(db_session):
         db_session,
         UsuarioCreate(
             correo="admin@example.com",
-            contraseña="admin123",
-            rol="admin"
-        )
+            contraseña="admin123"
+        ),
+        rol="admin",
     )
     return confirmar(db_session, usuario)
 
@@ -178,6 +178,19 @@ def token_admin_test(client, usuario_admin_test):
         }
     )
     return response.json()["access_token"]
+
+
+def crear_cuenta(db_session, correo, rol="cliente", contraseña="password123"):
+    from app.crud import crear_usuario
+    from app.schemas import UsuarioCreate
+
+    usuario = crear_usuario(db_session, UsuarioCreate(correo=correo, contraseña=contraseña), rol=rol)
+    return confirmar(db_session, usuario)
+
+
+def cabeceras(client, correo, contraseña="password123"):
+    response = client.post("/login", json={"correo": correo, "contraseña": contraseña})
+    return get_auth_headers(response.json()["access_token"])
 
 
 def get_auth_headers(token: str):

@@ -20,6 +20,10 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from dotenv import load_dotenv
+from sqlalchemy.orm import Session
+
+from . import models
+from .database import get_db
 
 # Cargar variables de entorno
 load_dotenv()
@@ -78,7 +82,7 @@ def verificar_token(token: str):
     except jwt.InvalidTokenError:
         return None
 
-def get_current_user(token: str = Depends(oauth2_scheme)):
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     """
     Extracts user information from the JWT token.
     Raises an HTTP exception if the token is invalid or expired.
@@ -90,13 +94,15 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         dict: Payload of the authenticated user.
     """
     payload = verificar_token(token)
-    if payload is None:
+    # El rol sale de la base: un token emitido antes de un cambio de rol no lo conserva
+    usuario = db.get(models.Usuario, payload.get("id_usuario")) if payload else None
+    if usuario is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return payload
+    return {**payload, "rol": usuario.rol}
 
 def require_role(required_roles: list[str]):
     """

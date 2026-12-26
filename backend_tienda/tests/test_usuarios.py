@@ -120,8 +120,7 @@ class TestUsuarioEndpoints:
             f"/usuarios/{usuario_test.id_usuario}",
             json={
                 "correo": "actualizado@example.com",
-                "contraseña": "new_password123",
-                "rol": "admin"
+                "contraseña": "new_password123"
             },
             headers=get_auth_headers(token_admin_test)
         )
@@ -129,7 +128,6 @@ class TestUsuarioEndpoints:
         assert response.status_code == 200
         data = response.json()
         assert data["correo"] == "actualizado@example.com"
-        assert data["rol"] == "admin"
     
     def test_actualizar_usuario_no_existe(self, client, token_admin_test):
         """Prueba actualizar usuario inexistente."""

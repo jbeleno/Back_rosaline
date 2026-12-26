@@ -54,7 +54,7 @@ def test_la_auditoria_guarda_quien_hizo_cada_cambio(sesiones):
 
     with sesiones() as db:
         admin = crud.crear_usuario(
-            db, schemas.UsuarioCreate(correo="admin@example.com", contraseña="password123", rol="admin")
+            db, schemas.UsuarioCreate(correo="admin@example.com", contraseña="password123"), rol="admin"
         )
         admin.email_verificado = "S"
         db.commit()

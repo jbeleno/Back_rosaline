@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from typing import Optional
 from datetime import datetime
 from . import models, schemas, crud
-from .database import SessionLocal, engine
+from .database import engine, get_db
 from .auth import crear_token_de_acceso, get_current_user, verify_password, require_admin, require_cliente_or_admin, verify_resource_owner, verificar_token
 # importar audit registra además sus event listeners
 from .audit import set_audit_context, clear_audit_context
@@ -333,13 +333,6 @@ async def audit_middleware(request: Request, call_next):
     clear_audit_context()
     
     return response
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 @app.post(
     "/usuarios/", 
@@ -971,6 +964,12 @@ def actualizar_usuario(
             detail="Solo los super administradores pueden modificar el estado de verificación de email"
         )
     
+    if usuario.rol is not None and usuario.rol != db_usuario.rol and not es_super_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo los super administradores pueden asignar roles"
+        )
+
     # Validar restricciones para super_admin
     if es_super_admin:
         # Super admin puede modificar a todos, pero no puede cambiar su propio rol

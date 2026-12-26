@@ -12,7 +12,6 @@ from enum import Enum
 
 class UsuarioBase(BaseModel):
     correo: EmailStr = Field(..., description="Correo electrónico del usuario")
-    rol: Optional[str] = Field(default="cliente")
 
 class UsuarioCreate(UsuarioBase):
     contraseña: constr(min_length=8, max_length=100) = Field(
@@ -27,20 +26,12 @@ class UsuarioCreate(UsuarioBase):
         if len(v) < 8:
             raise ValueError('La contraseña debe tener al menos 8 caracteres')
         return v
-    
-    @field_validator('rol')
-    @classmethod
-    def validar_rol(cls, v):
-        if v and v not in ['cliente', 'admin', 'super_admin']:
-            raise ValueError('El rol debe ser "cliente", "admin" o "super_admin"')
-        return v or 'cliente'
-    
+        
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "correo": "cliente@ejemplo.com",
-                "contraseña": "miPassword123",
-                "rol": "cliente"
+                "contraseña": "miPassword123"
             }
         }
     )
@@ -88,6 +79,7 @@ class UsuarioUpdate(BaseModel):
     )
 
 class Usuario(UsuarioBase):
+    rol: str
     id_usuario: int
     fecha_creacion: datetime
     email_verificado: Optional[str] = "N"

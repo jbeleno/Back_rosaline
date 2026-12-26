@@ -81,7 +81,7 @@ def get_usuarios(
     
     return query.offset(skip).limit(limit).all()
 
-def crear_usuario(db: Session, usuario: schemas.UsuarioCreate):
+def crear_usuario(db: Session, usuario: schemas.UsuarioCreate, rol: str = "cliente"):
     """
     Creates a new user in the database with a hashed password and generates a confirmation PIN.
 
@@ -98,7 +98,7 @@ def crear_usuario(db: Session, usuario: schemas.UsuarioCreate):
     db_usuario = models.Usuario(
         correo=usuario.correo,
         contraseña=hash_password(usuario.contraseña),
-        rol=usuario.rol,
+        rol=rol,
         fecha_creacion=utcnow(),
         email_verificado="N",
         token_confirmacion=pin_confirmacion,
