@@ -42,6 +42,7 @@ def _cuantos(db: Session, atencion: Atencion) -> int:
 
 
 def _hornear(pedidos: Any) -> list[dict[str, Any]]:
+    """Primero lo que más falta."""
     nombres: dict[int, str] = {}
     total: Counter[int] = Counter()
     faltan: Counter[int] = Counter()
@@ -52,5 +53,5 @@ def _hornear(pedidos: Any) -> list[dict[str, Any]]:
             faltan[linea.id_producto] += linea.cantidad if pedido.estado in SIN_HACER else 0
     return [
         {"id_producto": id_, "nombre": nombres[id_], "cantidad": cantidad, "faltan": faltan[id_]}
-        for id_, cantidad in total.most_common()
+        for id_, cantidad in sorted(total.items(), key=lambda par: (-faltan[par[0]], -par[1]))
     ]

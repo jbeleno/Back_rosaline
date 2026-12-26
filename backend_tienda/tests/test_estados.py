@@ -101,11 +101,25 @@ def test_tablero_del_dia(admin: Persona, cliente: TestClient, galleta: Producto,
     tablero = admin.navegador.get("/admin/tablero", params={"fecha": fecha}).json()
     assert [p["codigo"] for p in tablero["pedidos"]] == [primero["codigo"], segundo["codigo"]]
     hornear = {p["nombre"]: (p["cantidad"], p["faltan"]) for p in tablero["hornear"]}
-    assert hornear == {"Oreo": (3, 2), "Torta de cumpleaños": (1, 1)}
+    assert list(hornear.items()) == [("Oreo", (3, 2)), ("Torta de cumpleaños", (1, 1))]
     assert (tablero["por_cobrar"], tablero["atrasados"], tablero["cerrado"]) == (40.5, 0, False)
 
+    pasar(admin, primero["codigo"], "listo")
     pasar(admin, segundo["codigo"], "entregado")
     assert admin.navegador.get("/admin/tablero", params={"fecha": fecha}).json()["por_cobrar"] == 37.0
+
+
+def test_lo_que_falta_por_hornear_va_primero(
+    admin: Persona, cliente: TestClient, galleta: Producto, torta: Producto
+) -> None:
+    pendiente = comprar(cliente, (torta, 1))
+    hecho = comprar(cliente, (galleta, 3), entrega_fecha=pendiente["entrega_fecha"])
+    pasar(admin, hecho["codigo"], "listo")
+    tablero = admin.navegador.get("/admin/tablero", params={"fecha": pendiente["entrega_fecha"]}).json()
+    assert [(p["nombre"], p["faltan"]) for p in tablero["hornear"]] == [
+        ("Torta de cumpleaños", 1),
+        ("Oreo", 0),
+    ]
 
 
 def test_filtrar_y_buscar_pedidos(
