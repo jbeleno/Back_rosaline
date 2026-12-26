@@ -5,7 +5,7 @@ Includes the models for user, client, category, product, order, cart, and their 
 Main dependencies: Pydantic, typing, datetime
 """
 
-from pydantic import BaseModel, EmailStr, Field, validator, constr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, constr, field_validator
 from typing import Optional
 from datetime import datetime
 from enum import Enum
@@ -18,60 +18,66 @@ class UsuarioCreate(UsuarioBase):
     contraseña: constr(min_length=8, max_length=100) = Field(
         ...,
         description="Contraseña del usuario (mínimo 8 caracteres)",
-        example="miPassword123"
+        examples=["miPassword123"]
     )
     
-    @validator('contraseña')
+    @field_validator('contraseña')
+    @classmethod
     def validar_contraseña(cls, v):
         if len(v) < 8:
             raise ValueError('La contraseña debe tener al menos 8 caracteres')
         return v
     
-    @validator('rol')
+    @field_validator('rol')
+    @classmethod
     def validar_rol(cls, v):
         if v and v not in ['cliente', 'admin', 'super_admin']:
             raise ValueError('El rol debe ser "cliente", "admin" o "super_admin"')
         return v or 'cliente'
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "correo": "cliente@ejemplo.com",
                 "contraseña": "miPassword123",
                 "rol": "cliente"
             }
         }
+    )
 
 class UsuarioUpdate(BaseModel):
     correo: Optional[EmailStr] = Field(None, description="Correo electrónico del usuario")
     contraseña: Optional[constr(min_length=8, max_length=100)] = Field(
         None,
         description="Contraseña del usuario (mínimo 8 caracteres). Si se proporciona, se actualizará.",
-        example="miPassword123"
+        examples=["miPassword123"]
     )
     rol: Optional[str] = Field(None, description="Rol del usuario")
     email_verificado: Optional[str] = Field(None, description="Estado de verificación de email (S, N). Solo super_admin puede modificar esto.")
     
-    @validator('contraseña')
+    @field_validator('contraseña')
+    @classmethod
     def validar_contraseña(cls, v):
         if v and len(v) < 8:
             raise ValueError('La contraseña debe tener al menos 8 caracteres')
         return v
     
-    @validator('rol')
+    @field_validator('rol')
+    @classmethod
     def validar_rol(cls, v):
         if v and v not in ['cliente', 'admin', 'super_admin']:
             raise ValueError('El rol debe ser "cliente", "admin" o "super_admin"')
         return v
     
-    @validator('email_verificado')
+    @field_validator('email_verificado')
+    @classmethod
     def validar_email_verificado(cls, v):
         if v and v not in ['S', 'N']:
             raise ValueError('email_verificado debe ser "S" o "N"')
         return v
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "correo": "nuevo@correo.com",
                 "contraseña": "miPassword123",
@@ -79,13 +85,13 @@ class UsuarioUpdate(BaseModel):
                 "email_verificado": "S"
             }
         }
+    )
 
 class Usuario(UsuarioBase):
     id_usuario: int
     fecha_creacion: datetime
     email_verificado: Optional[str] = "N"
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Schemas para confirmación de cuenta
 class ConfirmarCuentaRequest(BaseModel):
@@ -116,7 +122,8 @@ class CambiarContraseñaRequest(BaseModel):
     pin: constr(min_length=6, max_length=6, pattern=r'^\d{6}$') = Field(..., description="PIN de 6 dígitos")
     nueva_contraseña: constr(min_length=8, max_length=100) = Field(..., description="Nueva contraseña")
     
-    @validator('nueva_contraseña')
+    @field_validator('nueva_contraseña')
+    @classmethod
     def validar_contraseña(cls, v):
         if len(v) < 8:
             raise ValueError('La contraseña debe tener al menos 8 caracteres')
@@ -130,7 +137,8 @@ class CambiarContraseñaAutenticadoRequest(BaseModel):
     contraseña_actual: str = Field(..., description="Contraseña actual")
     nueva_contraseña: constr(min_length=8, max_length=100) = Field(..., description="Nueva contraseña")
     
-    @validator('nueva_contraseña')
+    @field_validator('nueva_contraseña')
+    @classmethod
     def validar_contraseña(cls, v):
         if len(v) < 8:
             raise ValueError('La contraseña debe tener al menos 8 caracteres')
@@ -152,7 +160,8 @@ class ClienteBase(BaseModel):
     telefono: Optional[constr(max_length=20, pattern=r'^\+?[\d\s-]+$')] = None
     direccion: Optional[constr(max_length=255)] = None
     
-    @validator('nombre', 'apellido')
+    @field_validator('nombre', 'apellido')
+    @classmethod
     def validar_nombre(cls, v):
         if not v or not v.strip():
             raise ValueError('El nombre y apellido son requeridos y no pueden estar vacíos')
@@ -161,8 +170,8 @@ class ClienteBase(BaseModel):
 class ClienteCreate(ClienteBase):
     id_usuario: int = Field(gt=0, description="ID del usuario asociado")
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_usuario": 1,
                 "nombre": "Juan",
@@ -171,13 +180,13 @@ class ClienteCreate(ClienteBase):
                 "direccion": "Calle Principal 123"
             }
         }
+    )
 
 class Cliente(ClienteBase):
     id_cliente: int
     fecha_registro: datetime
     usuario: Usuario
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class CategoriaBase(BaseModel):
     descripcion_corta: constr(min_length=1, max_length=200, strip_whitespace=True)
@@ -185,21 +194,23 @@ class CategoriaBase(BaseModel):
     estado: Optional[str] = Field(default="activo", pattern="^(activo|inactivo)$")
     nombre: constr(min_length=1, max_length=255, strip_whitespace=True)
     
-    @validator('nombre', 'descripcion_corta')
+    @field_validator('nombre', 'descripcion_corta')
+    @classmethod
     def validar_campos_requeridos(cls, v):
         if not v or not v.strip():
             raise ValueError('Este campo es requerido y no puede estar vacío')
         return v.strip()
     
-    @validator('estado')
+    @field_validator('estado')
+    @classmethod
     def validar_estado(cls, v):
         if v and v not in ['activo', 'inactivo']:
             raise ValueError('El estado debe ser "activo" o "inactivo"')
         return v or 'activo'
 
 class CategoriaCreate(CategoriaBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "nombre": "Pasteles",
                 "descripcion_corta": "Deliciosos pasteles artesanales",
@@ -207,11 +218,11 @@ class CategoriaCreate(CategoriaBase):
                 "estado": "activo"
             }
         }
+    )
 
 class Categoria(CategoriaBase):
     id_categoria: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ProductoBase(BaseModel):
     id_categoria: int = Field(gt=0, description="ID de la categoría")
@@ -222,13 +233,15 @@ class ProductoBase(BaseModel):
     imagen_url: Optional[constr(max_length=500)] = None
     estado: Optional[str] = Field(default="activo", pattern="^(activo|inactivo)$")
     
-    @validator('nombre', 'descripcion')
+    @field_validator('nombre', 'descripcion')
+    @classmethod
     def validar_campos_requeridos(cls, v):
         if not v or not v.strip():
             raise ValueError('Este campo es requerido y no puede estar vacío')
         return v.strip()
     
-    @validator('precio')
+    @field_validator('precio')
+    @classmethod
     def validar_precio(cls, v):
         if v <= 0:
             raise ValueError('El precio debe ser mayor a 0')
@@ -236,21 +249,23 @@ class ProductoBase(BaseModel):
             raise ValueError('El precio no puede exceder 999,999.99')
         return round(v, 2)
     
-    @validator('cantidad')
+    @field_validator('cantidad')
+    @classmethod
     def validar_cantidad(cls, v):
         if v < 0:
             raise ValueError('La cantidad no puede ser negativa')
         return v
     
-    @validator('estado')
+    @field_validator('estado')
+    @classmethod
     def validar_estado(cls, v):
         if v and v not in ['activo', 'inactivo']:
             raise ValueError('El estado debe ser "activo" o "inactivo"')
         return v or 'activo'
 
 class ProductoCreate(ProductoBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_categoria": 1,
                 "nombre": "Pastel de Chocolate",
@@ -261,12 +276,12 @@ class ProductoCreate(ProductoBase):
                 "estado": "activo"
             }
         }
+    )
 
 class Producto(ProductoBase):
     id_producto: int
     categoria: Categoria
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class EstadoPedido(str, Enum):
     pendiente = "pendiente"
@@ -287,7 +302,8 @@ class PedidoBase(BaseModel):
     direccion_envio: constr(min_length=5, max_length=500, strip_whitespace=True)
     metodo_pago: Optional[str] = Field(default="PayPal")
     
-    @validator('estado')
+    @field_validator('estado')
+    @classmethod
     def validar_estado(cls, v):
         estados_validos = ["pendiente", "Pago confirmado", "En preparación", 
                           "En domicilio", "Listo para recoger", "Entregado"]
@@ -295,13 +311,15 @@ class PedidoBase(BaseModel):
             raise ValueError(f'El estado debe ser uno de: {", ".join(estados_validos)}')
         return v or "pendiente"
     
-    @validator('direccion_envio')
+    @field_validator('direccion_envio')
+    @classmethod
     def validar_direccion(cls, v):
         if not v or len(v.strip()) < 5:
             raise ValueError('La dirección de envío debe tener al menos 5 caracteres')
         return v.strip()
     
-    @validator('metodo_pago')
+    @field_validator('metodo_pago')
+    @classmethod
     def validar_metodo_pago(cls, v):
         metodos_validos = ["PayPal", "Tarjeta", "Efectivo"]
         if v and v not in metodos_validos:
@@ -309,8 +327,8 @@ class PedidoBase(BaseModel):
         return v or "PayPal"
 
 class PedidoCreate(PedidoBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_cliente": 1,
                 "estado": "pendiente",
@@ -318,13 +336,13 @@ class PedidoCreate(PedidoBase):
                 "metodo_pago": "PayPal"
             }
         }
+    )
 
 class Pedido(PedidoBase):
     id_pedido: int
     fecha_pedido: datetime
     cliente: Cliente
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class DetallePedidoBase(BaseModel):
     id_pedido: int = Field(gt=0, description="ID del pedido")
@@ -332,7 +350,8 @@ class DetallePedidoBase(BaseModel):
     cantidad: int = Field(gt=0, le=1000, description="Cantidad del producto")
     precio_unitario: float = Field(gt=0, le=999999.99, description="Precio unitario")
     
-    @validator('cantidad')
+    @field_validator('cantidad')
+    @classmethod
     def validar_cantidad(cls, v):
         if v <= 0:
             raise ValueError('La cantidad debe ser mayor a 0')
@@ -340,7 +359,8 @@ class DetallePedidoBase(BaseModel):
             raise ValueError('La cantidad no puede exceder 1000 unidades')
         return v
     
-    @validator('precio_unitario')
+    @field_validator('precio_unitario')
+    @classmethod
     def validar_precio_unitario(cls, v):
         if v <= 0:
             raise ValueError('El precio unitario debe ser mayor a 0')
@@ -349,8 +369,8 @@ class DetallePedidoBase(BaseModel):
         return round(v, 2)
 
 class DetallePedidoCreate(DetallePedidoBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_pedido": 1,
                 "id_producto": 1,
@@ -358,20 +378,21 @@ class DetallePedidoCreate(DetallePedidoBase):
                 "precio_unitario": 25.99
             }
         }
+    )
 
 class DetallePedido(DetallePedidoBase):
     id_detalle: int
     subtotal: float
     pedido: Pedido
     producto: Producto
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class CarritoBase(BaseModel):
     id_cliente: int = Field(gt=0, description="ID del cliente")
     estado: Optional[str] = Field(default="activo", pattern="^(activo|inactivo|completado)$")
     
-    @validator('estado')
+    @field_validator('estado')
+    @classmethod
     def validar_estado(cls, v):
         estados_validos = ['activo', 'inactivo', 'completado']
         if v and v not in estados_validos:
@@ -379,20 +400,20 @@ class CarritoBase(BaseModel):
         return v or 'activo'
 
 class CarritoCreate(CarritoBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_cliente": 1,
                 "estado": "activo"
             }
         }
+    )
 
 class Carrito(CarritoBase):
     id_carrito: int
     fecha_creacion: datetime
     cliente: Cliente
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class DetalleCarritoBase(BaseModel):
     id_carrito: int = Field(gt=0, description="ID del carrito")
@@ -401,7 +422,8 @@ class DetalleCarritoBase(BaseModel):
     precio_unitario: float = Field(gt=0, le=999999.99, description="Precio unitario")
     subtotal: float = Field(ge=0, description="Subtotal calculado")
     
-    @validator('cantidad')
+    @field_validator('cantidad')
+    @classmethod
     def validar_cantidad(cls, v):
         if v <= 0:
             raise ValueError('La cantidad debe ser mayor a 0')
@@ -409,7 +431,8 @@ class DetalleCarritoBase(BaseModel):
             raise ValueError('La cantidad no puede exceder 1000 unidades')
         return v
     
-    @validator('precio_unitario')
+    @field_validator('precio_unitario')
+    @classmethod
     def validar_precio_unitario(cls, v):
         if v <= 0:
             raise ValueError('El precio unitario debe ser mayor a 0')
@@ -417,8 +440,10 @@ class DetalleCarritoBase(BaseModel):
             raise ValueError('El precio unitario no puede exceder 999,999.99')
         return round(v, 2)
     
-    @validator('subtotal', always=True)
-    def validar_subtotal(cls, v, values):
+    @field_validator('subtotal')
+    @classmethod
+    def validar_subtotal(cls, v, info):
+        values = info.data
         # En Pydantic v1, values es un dict que puede no tener todos los campos
         cantidad = values.get('cantidad')
         precio_unitario = values.get('precio_unitario')
@@ -434,8 +459,8 @@ class DetalleCarritoBase(BaseModel):
         return round(v, 2) if v is not None else v
 
 class DetalleCarritoCreate(DetalleCarritoBase):
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id_carrito": 1,
                 "id_producto": 1,
@@ -444,14 +469,14 @@ class DetalleCarritoCreate(DetalleCarritoBase):
                 "subtotal": 51.98
             }
         }
+    )
 
 class DetalleCarrito(DetalleCarritoBase):
     id_detalle_carrito: int
     subtotal: float
     carrito: Carrito
     producto: Producto
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class AuditLogBase(BaseModel):
     tabla_nombre: str
@@ -470,5 +495,4 @@ class AuditLog(AuditLogBase):
     cambios: Optional[dict] = None
     metadatos_extra: Optional[dict] = None
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

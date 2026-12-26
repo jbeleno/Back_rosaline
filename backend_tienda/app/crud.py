@@ -16,8 +16,8 @@ from typing import Optional
 from . import models, schemas
 from datetime import datetime, timedelta
 from .auth import hash_password
+from .clock import utcnow
 import secrets
-import uuid
 
 
 def get_usuario(db: Session, usuario_id: int):
@@ -99,10 +99,10 @@ def crear_usuario(db: Session, usuario: schemas.UsuarioCreate):
         correo=usuario.correo,
         contraseña=hash_password(usuario.contraseña),
         rol=usuario.rol,
-        fecha_creacion=datetime.utcnow(),
+        fecha_creacion=utcnow(),
         email_verificado="N",
         token_confirmacion=pin_confirmacion,
-        token_confirmacion_expira=datetime.utcnow() + timedelta(minutes=15)  # Expira en 15 minutos
+        token_confirmacion_expira=utcnow() + timedelta(minutes=15)  # Expira en 15 minutos
     )
     db.add(db_usuario)
     db.commit()
@@ -145,7 +145,7 @@ def crear_cliente(db: Session, cliente: schemas.ClienteCreate):
         apellido=cliente.apellido,
         telefono=cliente.telefono,
         direccion=cliente.direccion,
-        fecha_registro=datetime.utcnow()
+        fecha_registro=utcnow()
     )
     db.add(db_cliente)
     db.commit()
@@ -246,7 +246,7 @@ def crear_pedido(db: Session, pedido: schemas.PedidoCreate):
         id_cliente=pedido.id_cliente,
         estado=pedido.estado,
         direccion_envio=pedido.direccion_envio,
-        fecha_pedido=datetime.utcnow(),
+        fecha_pedido=utcnow(),
         metodo_pago=pedido.metodo_pago
     )
     db.add(db_pedido)
@@ -843,7 +843,7 @@ def crear_carrito(db: Session, carrito: schemas.CarritoCreate):
     db_carrito = models.Carrito(
         id_cliente=carrito.id_cliente,
         estado=carrito.estado,
-        fecha_creacion=datetime.utcnow()
+        fecha_creacion=utcnow()
     )
     db.add(db_carrito)
     db.commit()
@@ -1127,7 +1127,6 @@ def get_audit_logs(
     Obtiene logs de auditoría con filtros.
     Solo accesible para administradores.
     """
-    from datetime import datetime
     query = db.query(models.AuditLog)
     
     if tabla_nombre:
@@ -1177,7 +1176,7 @@ def confirmar_cuenta(db: Session, correo: str, pin: str) -> models.Usuario:
         raise HTTPException(status_code=400, detail="PIN de confirmación inválido")
     
     # Validar expiración del PIN
-    if usuario.token_confirmacion_expira and datetime.utcnow() > usuario.token_confirmacion_expira:
+    if usuario.token_confirmacion_expira and utcnow() > usuario.token_confirmacion_expira:
         raise HTTPException(status_code=400, detail="El PIN de confirmación ha expirado. Solicita un nuevo PIN.")
     
     usuario.email_verificado = "S"
@@ -1215,7 +1214,7 @@ def generar_pin_recuperacion(db: Session, correo: str) -> str:
     
     # Guardar PIN y expiración (15 minutos)
     usuario.token_reset = pin
-    usuario.token_reset_expira = datetime.utcnow() + timedelta(minutes=15)
+    usuario.token_reset_expira = utcnow() + timedelta(minutes=15)
     db.commit()
     
     return pin
@@ -1243,7 +1242,7 @@ def validar_pin_recuperacion(db: Session, correo: str, pin: str) -> bool:
     if usuario.token_reset != pin:
         return False
     
-    if datetime.utcnow() > usuario.token_reset_expira:
+    if utcnow() > usuario.token_reset_expira:
         return False
     
     return True
@@ -1339,7 +1338,7 @@ def regenerar_token_confirmacion(db: Session, correo: str) -> str:
     # Generar nuevo PIN de 6 dígitos con expiración de 15 minutos
     nuevo_pin = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
     usuario.token_confirmacion = nuevo_pin
-    usuario.token_confirmacion_expira = datetime.utcnow() + timedelta(minutes=15)
+    usuario.token_confirmacion_expira = utcnow() + timedelta(minutes=15)
     db.commit()
     
     return nuevo_pin

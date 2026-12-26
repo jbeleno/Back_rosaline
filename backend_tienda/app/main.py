@@ -17,7 +17,8 @@ from typing import Optional
 from datetime import datetime
 from . import models, schemas, crud
 from .database import SessionLocal, engine
-from .auth import crear_token_de_acceso, get_current_user, verify_password, require_admin, require_super_admin, require_cliente_or_admin, verify_resource_owner, verificar_token
+from .auth import crear_token_de_acceso, get_current_user, verify_password, require_admin, require_cliente_or_admin, verify_resource_owner, verificar_token
+# importar audit registra además sus event listeners
 from .audit import set_audit_context, clear_audit_context
 
 # Cargar variables de entorno
@@ -40,9 +41,6 @@ if ENVIRONMENT == "development":
     except Exception as e:
         print(f"Advertencia: No se pudieron crear las tablas automáticamente: {e}")
         print("En producción, asegúrate de ejecutar: alembic upgrade head")
-
-# Importar audit para registrar los event listeners
-from . import audit  # noqa: F401
 
 # Configuración de metadatos para Swagger/OpenAPI
 tags_metadata = [
@@ -317,7 +315,7 @@ async def audit_middleware(request: Request, call_next):
                 if payload:
                     user_id = payload.get("id_usuario")
                     user_email = payload.get("sub")
-    except:
+    except Exception:
         pass  # Si falla, continuar sin contexto de usuario
     
     # Establecer contexto
@@ -1866,7 +1864,7 @@ def productos_de_carrito(
         }
     }
 )
-def login(datos: dict = Body(..., example={"correo": "usuario@ejemplo.com", "contraseña": "miPassword123"}), db: Session = Depends(get_db)):
+def login(datos: dict = Body(..., examples=[{"correo": "usuario@ejemplo.com", "contraseña": "miPassword123"}]), db: Session = Depends(get_db)):
     """
     Inicia sesión con correo y contraseña.
     
@@ -1941,7 +1939,7 @@ def confirmar_cuenta(
     4. Frontend llama a este endpoint con correo + PIN
     5. Cuenta confirmada, usuario puede hacer login
     """
-    usuario = crud.confirmar_cuenta(db, request.correo, request.pin)
+    crud.confirmar_cuenta(db, request.correo, request.pin)
     return schemas.ConfirmarCuentaResponse(
         mensaje="Cuenta confirmada exitosamente",
         email_verificado=True
