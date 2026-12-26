@@ -5,7 +5,7 @@ Includes the models for user, client, category, product, order, cart, and their 
 Main dependencies: Pydantic, typing, datetime
 """
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, constr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, constr, field_validator, model_validator
 from typing import Optional
 from datetime import datetime
 from enum import Enum
@@ -332,6 +332,7 @@ class PedidoCreate(PedidoBase):
 
 class Pedido(PedidoBase):
     id_pedido: int
+    paypal_order_id: Optional[str] = None
     fecha_pedido: datetime
     cliente: Cliente
     model_config = ConfigDict(from_attributes=True)
@@ -340,7 +341,7 @@ class DetallePedidoBase(BaseModel):
     id_pedido: int = Field(gt=0, description="ID del pedido")
     id_producto: int = Field(gt=0, description="ID del producto")
     cantidad: int = Field(gt=0, le=1000, description="Cantidad del producto")
-    precio_unitario: float = Field(gt=0, le=999999.99, description="Precio unitario")
+    precio_unitario: float
     
     @field_validator('cantidad')
     @classmethod
@@ -350,17 +351,10 @@ class DetallePedidoBase(BaseModel):
         if v > 1000:
             raise ValueError('La cantidad no puede exceder 1000 unidades')
         return v
-    
-    @field_validator('precio_unitario')
-    @classmethod
-    def validar_precio_unitario(cls, v):
-        if v <= 0:
-            raise ValueError('El precio unitario debe ser mayor a 0')
-        if v > 999999.99:
-            raise ValueError('El precio unitario no puede exceder 999,999.99')
-        return round(v, 2)
+
 
 class DetallePedidoCreate(DetallePedidoBase):
+    precio_unitario: Optional[float] = Field(default=None, description="Ignorado: lo calcula el servidor")
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
@@ -411,8 +405,8 @@ class DetalleCarritoBase(BaseModel):
     id_carrito: int = Field(gt=0, description="ID del carrito")
     id_producto: int = Field(gt=0, description="ID del producto")
     cantidad: int = Field(gt=0, le=1000, description="Cantidad del producto")
-    precio_unitario: float = Field(gt=0, le=999999.99, description="Precio unitario")
-    subtotal: float = Field(ge=0, description="Subtotal calculado")
+    precio_unitario: float
+    subtotal: float
     
     @field_validator('cantidad')
     @classmethod
@@ -422,35 +416,11 @@ class DetalleCarritoBase(BaseModel):
         if v > 1000:
             raise ValueError('La cantidad no puede exceder 1000 unidades')
         return v
-    
-    @field_validator('precio_unitario')
-    @classmethod
-    def validar_precio_unitario(cls, v):
-        if v <= 0:
-            raise ValueError('El precio unitario debe ser mayor a 0')
-        if v > 999999.99:
-            raise ValueError('El precio unitario no puede exceder 999,999.99')
-        return round(v, 2)
-    
-    @field_validator('subtotal')
-    @classmethod
-    def validar_subtotal(cls, v, info):
-        values = info.data
-        # En Pydantic v1, values es un dict que puede no tener todos los campos
-        cantidad = values.get('cantidad')
-        precio_unitario = values.get('precio_unitario')
-        
-        if cantidad is not None and precio_unitario is not None:
-            calculado = cantidad * precio_unitario
-            if abs(v - calculado) > 0.01:  # Tolerancia para errores de punto flotante
-                raise ValueError(f'El subtotal debe ser igual a cantidad × precio_unitario ({calculado:.2f})')
-        
-        if v is not None and v < 0:
-            raise ValueError('El subtotal no puede ser negativo')
-        
-        return round(v, 2) if v is not None else v
+
 
 class DetalleCarritoCreate(DetalleCarritoBase):
+    precio_unitario: Optional[float] = Field(default=None, description="Ignorado: lo calcula el servidor")
+    subtotal: Optional[float] = Field(default=None, description="Ignorado: lo calcula el servidor")
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
@@ -468,6 +438,14 @@ class DetalleCarrito(DetalleCarritoBase):
     subtotal: float
     carrito: Carrito
     producto: Producto
+
+    @model_validator(mode="after")
+    def precio_vigente(self):
+        # Un carrito abierto se cobra al precio de hoy, no al de cuando se añadió
+        if self.carrito.estado == "activo":
+            self.precio_unitario = self.producto.precio
+            self.subtotal = round(self.cantidad * self.producto.precio, 2)
+        return self
     model_config = ConfigDict(from_attributes=True)
 
 class AuditLogBase(BaseModel):
@@ -488,3 +466,10 @@ class AuditLog(AuditLogBase):
     metadatos_extra: Optional[dict] = None
     
     model_config = ConfigDict(from_attributes=True)
+class PagoPedidoRequest(BaseModel):
+    paypal_order_id: str = Field(..., pattern=r"^[A-Za-z0-9-]{1,64}$", description="Id de la orden aprobada en PayPal")
+
+class PagoPedidoResponse(BaseModel):
+    verificado: bool
+    estado: str
+    mensaje: str

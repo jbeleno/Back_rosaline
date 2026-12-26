@@ -7,15 +7,16 @@ FastAPI application entry point.
 """
 
 import os
-from fastapi import FastAPI, Depends, HTTPException, Body, Request, Query, Path, status
+from fastapi import FastAPI, Depends, HTTPException, Body, Request, Query, Path, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from typing import Optional
 from datetime import datetime
-from . import models, schemas, crud
+from . import models, schemas, crud, paypal
 from .database import engine, get_db
 from .auth import crear_token_de_acceso, get_current_user, verify_password, require_admin, require_cliente_or_admin, verify_resource_owner, verificar_token
 # importar audit registra además sus event listeners
@@ -642,6 +643,11 @@ def obtener_producto(
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     return producto
 
+def exigir_pedido_abierto(pedido: models.Pedido):
+    """El cliente solo toca un pedido mientras no está pagado ni tiene un pago en revisión."""
+    if pedido.estado != "pendiente" or pedido.paypal_order_id:
+        raise HTTPException(status_code=403, detail="El pedido ya no admite cambios")
+
 @app.post(
     "/pedidos/",
     tags=["Pedidos"],
@@ -679,6 +685,9 @@ def crear_pedido(
                 detail="Solo puedes crear pedidos para tu propia cuenta"
             )
     
+    if user_role not in ["admin", "super_admin"]:
+        pedido.estado = "pendiente"
+
     return crud.crear_pedido(db=db, pedido=pedido)
 
 @app.get(
@@ -722,6 +731,68 @@ def listar_pedidos(
         .all()
 
 @app.post(
+    "/pedidos/{pedido_id}/pago",
+    tags=["Pedidos"],
+    summary="Verificar el pago de un pedido con PayPal",
+    response_model=schemas.PagoPedidoResponse,
+    responses={
+        200: {"description": "Pago verificado"},
+        202: {"description": "Pago pendiente de verificación"},
+        400: {"description": "La orden no corresponde al pedido"},
+        409: {"description": "La orden ya se usó en otro pedido"}
+    }
+)
+def pagar_pedido(
+    pago: schemas.PagoPedidoRequest,
+    response: Response,
+    pedido_id: int = Path(..., description="ID del pedido"),
+    current_user: dict = Depends(require_cliente_or_admin()),
+    db: Session = Depends(get_db)
+):
+    pedido = crud.get_pedido(db, pedido_id)
+    if not pedido:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado")
+    es_admin = current_user.get("rol") in ["admin", "super_admin"]
+    if not es_admin and pedido.cliente.id_usuario != current_user.get("id_usuario"):
+        raise HTTPException(status_code=403, detail="Solo puedes pagar tus propios pedidos")
+    if pedido.estado != "pendiente":
+        raise HTTPException(status_code=400, detail="El pedido no está pendiente de pago")
+    if not es_admin and pedido.paypal_order_id not in (None, pago.paypal_order_id):
+        raise HTTPException(status_code=409, detail="El pedido ya tiene un pago en revisión")
+
+    total = crud.total_pedido(db, pedido_id)
+    if total <= 0:
+        raise HTTPException(status_code=400, detail="El pedido no tiene productos")
+    if crud.orden_usada_en_otro_pedido(db, pago.paypal_order_id, pedido_id):
+        raise HTTPException(status_code=409, detail="Esa orden de PayPal ya se usó en otro pedido")
+
+    verificado = False
+    if paypal.configurado():
+        try:
+            if not paypal.verificar_orden(pago.paypal_order_id, total):
+                raise HTTPException(status_code=400, detail="El pago no corresponde a este pedido")
+            verificado = True
+        except paypal.PayPalNoDisponible:
+            pass
+
+    pedido.paypal_order_id = pago.paypal_order_id
+    if verificado:
+        pedido.estado = "Pago confirmado"
+    else:
+        response.status_code = status.HTTP_202_ACCEPTED
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Esa orden de PayPal ya se usó en otro pedido")
+
+    return schemas.PagoPedidoResponse(
+        verificado=verificado,
+        estado=pedido.estado,
+        mensaje="Pago verificado" if verificado else "Pago pendiente de verificación"
+    )
+
+@app.post(
     "/detalle_pedidos/",
     tags=["Pedidos"],
     summary="Crear detalle de pedido",
@@ -753,6 +824,9 @@ def crear_detalle_pedido(
                 detail="Solo puedes agregar detalles a tus propios pedidos"
             )
     
+    if user_role not in ["admin", "super_admin"]:
+        exigir_pedido_abierto(pedido)
+
     return crud.crear_detalle_pedido(db=db, detalle=detalle)
 
 @app.get(
@@ -1252,6 +1326,10 @@ def actualizar_pedido(
     if user_role not in ["admin", "super_admin"] and pedido.id_cliente != db_pedido.id_cliente:
         raise HTTPException(status_code=403, detail="No puedes mover un pedido a otro cliente")
 
+    if user_role not in ["admin", "super_admin"]:
+        exigir_pedido_abierto(db_pedido)
+        pedido.estado = db_pedido.estado
+
     return crud.actualizar_pedido(db, pedido_id, pedido)
 
 @app.delete(
@@ -1308,6 +1386,9 @@ def actualizar_detalle_pedido(
     if user_role not in ["admin", "super_admin"] and detalle.id_pedido != db_detalle.id_pedido:
         raise HTTPException(status_code=403, detail="No puedes mover un detalle a otro pedido")
 
+    if user_role not in ["admin", "super_admin"]:
+        exigir_pedido_abierto(db_detalle.pedido)
+
     return crud.actualizar_detalle_pedido(db, detalle_id, detalle)
 
 @app.delete(
@@ -1343,6 +1424,9 @@ def eliminar_detalle_pedido(
                     detail="Solo puedes eliminar detalles de tus propios pedidos"
                 )
     
+    if user_role not in ["admin", "super_admin"]:
+        exigir_pedido_abierto(db_detalle.pedido)
+
     return crud.eliminar_detalle_pedido(db, detalle_id)
 
 @app.get(

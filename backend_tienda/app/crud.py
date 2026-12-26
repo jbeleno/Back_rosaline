@@ -10,6 +10,8 @@ Main dependencies:
 - Local modules: models, schemas, auth
 """
 
+from decimal import Decimal
+
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from typing import Optional
@@ -307,14 +309,14 @@ def crear_detalle_pedido(db: Session, detalle: schemas.DetallePedidoCreate):
         # Las validaciones de cantidad y precio ya están en el schema de Pydantic
         
         # Calcular subtotal
-        subtotal = detalle.cantidad * detalle.precio_unitario
+        subtotal = detalle.cantidad * producto.precio
         
         # Crear detalle de pedido
         db_detalle = models.DetallePedido(
             id_pedido=detalle.id_pedido,
             id_producto=detalle.id_producto,
             cantidad=detalle.cantidad,
-            precio_unitario=detalle.precio_unitario,
+            precio_unitario=producto.precio,
             subtotal=subtotal
         )
         
@@ -753,11 +755,13 @@ def actualizar_detalle_pedido(db: Session, detalle_id: int, detalle: schemas.Det
             # Actualizar inventario
             producto.cantidad = cantidad_disponible - detalle.cantidad
     
+    if detalle.id_producto != db_detalle.id_producto:
+        db_detalle.precio_unitario = db.get(models.Producto, detalle.id_producto).precio
+
     db_detalle.id_pedido = detalle.id_pedido
     db_detalle.id_producto = detalle.id_producto
     db_detalle.cantidad = detalle.cantidad
-    db_detalle.precio_unitario = detalle.precio_unitario
-    db_detalle.subtotal = detalle.cantidad * detalle.precio_unitario
+    db_detalle.subtotal = detalle.cantidad * db_detalle.precio_unitario
     db.commit()
     db.refresh(db_detalle)
     return db_detalle
@@ -967,13 +971,13 @@ def crear_detalle_carrito(db: Session, detalle: schemas.DetalleCarritoCreate):
         # Las validaciones de cantidad y precio ya están en el schema de Pydantic
         
         # Calcular subtotal si no se proporciona
-        subtotal = detalle.subtotal if detalle.subtotal else (detalle.cantidad * detalle.precio_unitario)
+        subtotal = detalle.cantidad * producto.precio
         
         db_detalle = models.DetalleCarrito(
             id_carrito=detalle.id_carrito,
             id_producto=detalle.id_producto,
             cantidad=detalle.cantidad,
-            precio_unitario=detalle.precio_unitario,
+            precio_unitario=producto.precio,
             subtotal=subtotal
         )
         db.add(db_detalle)
@@ -1033,25 +1037,14 @@ def actualizar_detalle_carrito(db: Session, detalle_id: int, detalle: schemas.De
                 status_code=400,
                 detail=f"Inventario insuficiente. Disponible: {producto.cantidad}, Solicitado: {detalle.cantidad}"
             )
-    
-    # Calcular subtotal si cambia cantidad o precio
-    if detalle.cantidad != db_detalle.cantidad or detalle.precio_unitario != db_detalle.precio_unitario:
-        # Si se proporciona subtotal, validar que coincida; si no, calcularlo
-        if detalle.subtotal:
-            calculado = detalle.cantidad * detalle.precio_unitario
-            if abs(detalle.subtotal - calculado) > 0.01:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"El subtotal debe ser igual a cantidad × precio_unitario ({calculado:.2f})"
-                )
-        else:
-            detalle.subtotal = detalle.cantidad * detalle.precio_unitario
-    
+
+    precio = db.get(models.Producto, detalle.id_producto).precio
+
     db_detalle.id_carrito = detalle.id_carrito
     db_detalle.id_producto = detalle.id_producto
     db_detalle.cantidad = detalle.cantidad
-    db_detalle.precio_unitario = detalle.precio_unitario
-    db_detalle.subtotal = detalle.subtotal
+    db_detalle.precio_unitario = precio
+    db_detalle.subtotal = detalle.cantidad * precio
     db.commit()
     db.refresh(db_detalle)
     return db_detalle
@@ -1342,3 +1335,14 @@ def regenerar_token_confirmacion(db: Session, correo: str) -> str:
     db.commit()
     
     return nuevo_pin
+
+
+def total_pedido(db: Session, pedido_id: int) -> Decimal:
+    detalles = db.query(models.DetallePedido).filter(models.DetallePedido.id_pedido == pedido_id)
+    return sum((detalle.subtotal for detalle in detalles), Decimal("0"))
+
+
+def orden_usada_en_otro_pedido(db: Session, id_orden: str, pedido_id: int) -> bool:
+    return db.query(models.Pedido).filter(
+        models.Pedido.paypal_order_id == id_orden, models.Pedido.id_pedido != pedido_id
+    ).first() is not None

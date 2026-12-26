@@ -5,7 +5,7 @@ Includes the tables for users, clients, categories, products, orders, carts, and
 Main dependency: SQLAlchemy
 """
 
-from sqlalchemy import Column, Integer, String, Text, Numeric, ForeignKey, TIMESTAMP, CheckConstraint, Index, JSON
+from sqlalchemy import Column, Integer, String, Text, Numeric, ForeignKey, TIMESTAMP, CheckConstraint, UniqueConstraint, Index, JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from .database import Base
@@ -81,11 +81,13 @@ class Pedido(Base):
     direccion_envio = Column(Text, nullable=False)
     fecha_pedido = Column(TIMESTAMP, index=True)
     metodo_pago = Column(String(50), default="PayPal")
+    paypal_order_id = Column(String(64), nullable=True)
     cliente = relationship("Cliente")
     
     __table_args__ = (
         CheckConstraint("estado IN ('pendiente', 'Pago confirmado', 'En preparación', 'En domicilio', 'Listo para recoger', 'Entregado')", name="check_pedido_estado"),
         CheckConstraint("metodo_pago IN ('PayPal', 'Tarjeta', 'Efectivo')", name="check_metodo_pago"),
+        UniqueConstraint("paypal_order_id", name="uq_pedidos_paypal_order_id"),
         Index("idx_pedido_cliente_estado", "id_cliente", "estado"),  # Para listar pedidos de un cliente por estado
         Index("idx_pedido_fecha_estado", "fecha_pedido", "estado"),  # Para ordenar y filtrar pedidos
     )
