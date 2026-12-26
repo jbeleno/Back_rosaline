@@ -1077,6 +1077,9 @@ def actualizar_cliente(
             detail="No tienes permisos para actualizar este cliente"
         )
     
+    if user_role not in ["admin", "super_admin"] and cliente.id_usuario != user_id:
+        raise HTTPException(status_code=403, detail="No puedes pasar tu perfil a otra cuenta")
+
     return crud.actualizar_cliente(db, cliente_id, cliente)
 
 @app.delete(
@@ -1246,6 +1249,9 @@ def actualizar_pedido(
                 detail="Solo puedes actualizar tus propios pedidos"
             )
     
+    if user_role not in ["admin", "super_admin"] and pedido.id_cliente != db_pedido.id_cliente:
+        raise HTTPException(status_code=403, detail="No puedes mover un pedido a otro cliente")
+
     return crud.actualizar_pedido(db, pedido_id, pedido)
 
 @app.delete(
@@ -1299,6 +1305,9 @@ def actualizar_detalle_pedido(
                     detail="Solo puedes actualizar detalles de tus propios pedidos"
                 )
     
+    if user_role not in ["admin", "super_admin"] and detalle.id_pedido != db_detalle.id_pedido:
+        raise HTTPException(status_code=403, detail="No puedes mover un detalle a otro pedido")
+
     return crud.actualizar_detalle_pedido(db, detalle_id, detalle)
 
 @app.delete(
@@ -1548,6 +1557,9 @@ def actualizar_carrito(
                 detail="Solo puedes actualizar tus propios carritos"
             )
     
+    if user_role not in ["admin", "super_admin"] and carrito.id_cliente != db_carrito.id_cliente:
+        raise HTTPException(status_code=403, detail="No puedes mover un carrito a otro cliente")
+
     return crud.actualizar_carrito(db, carrito_id, carrito)
 
 @app.delete(
@@ -1711,6 +1723,9 @@ def actualizar_detalle_carrito(
                     detail="Solo puedes actualizar detalles de tus propios carritos"
                 )
     
+    if user_role not in ["admin", "super_admin"] and detalle.id_carrito != db_detalle.id_carrito:
+        raise HTTPException(status_code=403, detail="No puedes mover un producto a otro carrito")
+
     return crud.actualizar_detalle_carrito(db, detalle_id, detalle)
 
 @app.delete(
