@@ -219,3 +219,13 @@ def test_lo_que_la_tienda_devolvio_en_paypal(
     paypal.dejar_captura_en(estado)
     assert pasar(admin, codigo, "confirmado").status_code == (200 if con_dinero else 409)
     assert pasar(admin, codigo, "cancelado").json()["por_devolver"] is con_dinero
+
+
+def test_un_pago_retenido_que_paypal_deja_de_encontrar_sigue_por_devolver(
+    admin: Persona, cliente: TestClient, galleta: Producto, paypal: PayPalFalso
+) -> None:
+    paypal.estado_de_captura = "PENDING"
+    codigo = por_pagar(cliente, (galleta, 1))
+    capturar(cliente, codigo)
+    paypal.ordenes.clear()
+    assert pasar(admin, codigo, "cancelado").json()["por_devolver"] is True
