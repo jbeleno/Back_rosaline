@@ -110,6 +110,8 @@ def test_los_datos_de_la_version_1_se_conservan(base_antigua: Config) -> None:
             (5, "paypal", "en_revision", None, "0.00"),
             (6, "paypal", "cobrado", None, "0.00"),
             (7, "tarjeta", "cobrado", None, "0.00"),
+            (8, "paypal", "en_revision", "ORDEN-8", "0.00"),
+            (9, "paypal", "cobrado", "ORDEN-9", "0.00"),
         ]
         assert _filas(c, "SELECT id_pedido, estado FROM historial_pedidos ORDER BY 1") == [
             (1, "entregado"),
@@ -119,6 +121,8 @@ def test_los_datos_de_la_version_1_se_conservan(base_antigua: Config) -> None:
             (5, "pendiente"),
             (6, "confirmado"),
             (7, "entregado"),
+            (8, "pendiente"),
+            (9, "confirmado"),
         ]
 
 
@@ -131,8 +135,8 @@ def test_los_pedidos_abiertos_de_la_version_1_se_pueden_atender(base_antigua: Co
         pedidos = admin.get("/admin/pedidos", params={"atencion": atencion}).json()["datos"]
         return {pedido["fecha_pedido"][:10] for pedido in pedidos}
 
-    assert avisados("atrasados") == {"2026-01-06", "2026-01-08", "2026-01-10"}
-    assert avisados("por_revisar") == {"2026-01-07", "2026-01-09"}
+    assert avisados("atrasados") == {"2026-01-06", "2026-01-08", "2026-01-10", "2026-01-13"}
+    assert avisados("por_revisar") == {"2026-01-07", "2026-01-09", "2026-01-12"}
 
 
 def test_del_carrito_queda_el_ultimo_abierto_y_lo_demas_pasa_a_la_auditoria(base_antigua: Config) -> None:

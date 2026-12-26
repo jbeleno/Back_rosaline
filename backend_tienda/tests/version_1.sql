@@ -19,6 +19,8 @@ INSERT INTO pedidos (id_pedido, id_cliente, estado, direccion_envio, fecha_pedid
     (4, 1, 'pendiente', 'Calle 1', '2026-01-08 10:00', 'Efectivo', NULL),
     (5, 1, 'pendiente', 'Calle 1', '2026-01-09 10:00', 'PayPal', NULL),
     (6, 1, 'Pago confirmado', 'Calle 1', '2026-01-10 10:00', 'PayPal', NULL),
-    (7, 1, 'Entregado', 'Calle 1', '2026-01-11 10:00', 'Tarjeta', NULL);
+    (7, 1, 'Entregado', 'Calle 1', '2026-01-11 10:00', 'Tarjeta', NULL),
+    (8, 1, 'pendiente', 'Calle 1', '2026-01-12 10:00', 'Tarjeta', 'ORDEN-8'),
+    (9, 1, 'Pago confirmado', 'Calle 1', '2026-01-13 10:00', 'Efectivo', 'ORDEN-9');
 INSERT INTO detalle_pedidos (id_pedido, id_producto, cantidad, precio_unitario, subtotal) VALUES
     (1, 1, 2, 3.50, 7.00), (1, 2, 1, 3.00, NULL), (3, 1, 1, 3.50, 99.00);

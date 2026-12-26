@@ -122,7 +122,10 @@ def _pedidos() -> None:
             nombre = c.nombre || ' ' || c.apellido, correo = u.correo, telefono = c.telefono,
             modalidad = CASE WHEN p.estado = 'Listo para recoger' THEN 'recogida' ELSE 'domicilio' END,
             direccion = left(p.direccion, 500), moneda = 'USD', costo_envio = 0,
-            metodo_pago = lower(coalesce(p.metodo_pago, 'PayPal')), estado = {_traducir("p.estado")}
+            -- La versión 1 dejaba pagar con PayPal un pedido que decía otra cosa
+            metodo_pago = CASE WHEN p.paypal_order_id IS NULL THEN lower(coalesce(p.metodo_pago, 'PayPal'))
+                ELSE 'paypal' END,
+            estado = {_traducir("p.estado")}
         FROM clientes c JOIN usuarios u USING (id_usuario)
         WHERE c.id_cliente = p.id_cliente;
         -- Sin PayPal de por medio no hay pago que esperar: se cobra al recibirlo
